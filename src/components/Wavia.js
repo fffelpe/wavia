@@ -1,0 +1,313 @@
+import 'react-native-url-polyfill/auto';
+import React, {createElement as h, useEffect, useState, useRef} from 'react';
+import {Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {LinearGradient} from 'expo-linear-gradient';
+import * as Picker from 'expo-image-picker';
+import {manipulateAsync, SaveFormat} from 'expo-image-manipulator';
+import {createClient} from '@supabase/supabase-js';
+
+const url='https://kbysbzsikykaqcbzocsy.supabase.co';
+const anon='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieXNienNpa3lrYXFjYnpvY3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxODkwMTcsImV4cCI6MjExMjc2NTAxN30.BrOh55-szBGr0nGd-p4TQAHXaqav4Pm128dxb4XS-xY'; // public anon, RLS enforced
+const db=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+const redirect='wavia://auth';
+const pink=['#c51b79','#8328d5','#245acb'];
+const muted='#d4c8ee', gold='#ffd165';
+const row={flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8};
+const pad={gap:12,padding:16,borderRadius:22,backgroundColor:'#392755'};
+const box=(style,...children)=>h(View,{style},...children);
+const txt=(value,size=16,color='white',bold=false)=>h(Text,{style:{fontSize:size,color,fontWeight:bold?'700':'400'}},value);
+const label=t=>txt(t,21,'white',true);
+function btn(title,onPress,active=false,disabled=false){
+ return h(Pressable,{key:title,onPress,disabled,accessibilityRole:'button',accessibilityState:{disabled},style:{opacity:disabled?.5:1,flexGrow:1}},
+ h(LinearGradient,{colors:active?pink:['#4a3767','#422c61'],start:{x:0,y:0},end:{x:1,y:1},
+ style:{minHeight:46,padding:12,borderRadius:26,alignItems:'center',justifyContent:'center'}},txt(title,15,'white',true)));
+}
+function field(title,value,onChangeText,options={}){
+ return box({gap:5},txt(title,14,muted),h(TextInput,{accessibilityLabel:title,value:String(value??''),onChangeText,autoCapitalize:'none',autoCorrect:false,
+ placeholderTextColor:'#c9bcde',style:{color:'white',fontSize:16,borderColor:'#81699c',borderWidth:1,borderRadius:15,padding:13,minHeight:49,backgroundColor:'#22113e'},...options}));
+}
+function Logo(){
+ return box({alignItems:'center',gap:14,marginVertical:28},
+ box({...row,height:70},...[28,50,70,50,28].map((height,i)=>h(View,{key:i,style:{width:10,height,borderRadius:8,backgroundColor:['#ff3095','#c635ff','#8945ff','#429aff','#00d9ff'][i]}}))),
+ txt('WAVIA',46,'white',true),txt('Find your frequency.',23,gold,true),txt('Sua música é o primeiro match.',16,muted));
+}
+function Page({children}){
+ return h(LinearGradient,{colors:['#1a0a36','#280d4f','#151030'],style:{flex:1}},h(SafeAreaView,{style:{flex:1}},
+ h(KeyboardAvoidingView,{behavior:Platform.OS==='ios'?'padding':undefined,style:{flex:1}},
+ h(ScrollView,{keyboardShouldPersistTaps:'handled',contentContainerStyle:{width:'100%',maxWidth:670,alignSelf:'center',gap:15,padding:18,paddingBottom:80}},children))));
+}
+function check(r){if(r.error)throw r.error;return r.data}
+async function rpc(op,d={}){return check(await db.rpc('wavia',{op,d}))}
+function errorText(e){
+ const msg=String(e?.message||'');
+ if(/Invalid login/i.test(msg))return 'E-mail ou senha inválidos.';
+ if(/confirm/i.test(msg))return 'Confirme o e-mail antes de entrar.';
+ if(/rate limit/i.test(msg))return 'Aguarde alguns minutos antes de repetir.';
+ if(/unavailable/i.test(msg))return 'Esta conversa não está disponível.';
+ return e?.local||'Não foi possível concluir. Confira os dados e a conexão.';
+}
+function validate(ok,local){if(!ok)throw {local}}
+function birthday(input){
+ const [dd,mm,yyyy]=input.split('/');
+ const iso=yyyy+'-'+mm+'-'+dd;
+ const date=new Date(iso+'T00:00:00Z');
+ validate(/^\d{2}\/\d{2}\/\d{4}$/.test(input)&&Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso,'Data inválida. Use DD/MM/AAAA.');
+ const now=new Date(Date.now()-10800000);
+ const age=now.getUTCFullYear()-Number(yyyy)-(now.toISOString().slice(5,10)<iso.slice(5)?1:0);
+ validate(age>=18&&age<=120,'O WAVIA é exclusivo para maiores de 18 anos.');
+ return iso;
+}
+function Auth({recovery,finish}){
+ const [tab,T]=useState(recovery?'nova':'login'),[email,E]=useState(''),[pass,P]=useState(''),[dob,D]=useState(''),[status,S]=useState(''),[busy,B]=useState(false);
+ async function submit(){
+ if(busy)return;B(true);S('');
+ try{
+ const mail=email.trim().toLowerCase();
+ if(tab!=='nova')validate(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail),'Confira o e-mail.');
+ if(tab==='cadastro'||tab==='nova')validate(pass.length>=10,'Use ao menos 10 caracteres na senha.');
+ if(tab==='cadastro'){
+ check(await db.auth.signUp({email:mail,password:pass,options:{data:{birthday:birthday(dob)},emailRedirectTo:redirect}}));
+ S('Confira sua caixa de entrada e confirme o e-mail antes de entrar.');T('login');P('');
+ }else if(tab==='recuperar'){
+ check(await db.auth.resetPasswordForEmail(mail,{redirectTo:redirect}));S('Se houver uma conta, você receberá o link de recuperação.');
+ }else if(tab==='nova'){
+ check(await db.auth.updateUser({password:pass}));finish();
+ }else check(await db.auth.signInWithPassword({email:mail,password:pass}));
+ }catch(e){S(errorText(e))}finally{B(false)}
+ }
+ return h(Page,null,h(Logo),txt('Exclusivo para pessoas de 18 anos ou mais · Todos os gêneros',14,gold,true),
+ tab!=='nova'&&field('E-mail',email,E,{keyboardType:'email-address',autoComplete:'email'}),
+ tab==='cadastro'&&field('Nascimento • DD/MM/AAAA',dob,D,{maxLength:10}),
+ tab!=='recuperar'&&field(tab==='nova'?'Nova senha':'Senha',pass,P,{secureTextEntry:true}),
+ !!status&&txt(status,16,gold),btn(busy?'Aguarde…':({login:'Entrar',cadastro:'Criar conta',recuperar:'Enviar link',nova:'Salvar nova senha'})[tab],submit,true,busy),
+ tab!=='nova'&&box(row,...Object.entries({login:'Entrar',cadastro:'Criar conta',recuperar:'Esqueci minha senha'}).filter(([k])=>k!==tab).map(([k,v])=>btn(v,()=>{S('');P('');T(k)},false,busy))),
+ tab==='nova'&&btn('Cancelar e sair',async()=>{await db.auth.signOut({scope:'local'});finish()}),
+ txt('A data de nascimento é privada. A comunidade começa ativa. Amizades, Namoro e Radar são opcionais. Não coletamos sua localização nesta versão.',14,muted));
+}
+function Photo({uri,change}){
+ const [err,setErr]=useState('');
+ async function choose(){
+ try{
+ const r=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:0.8});
+ if(r.canceled)return;
+ const a=r.assets[0];const side=Math.min(a.width,a.height);
+ const out=await manipulateAsync(a.uri,[{crop:{originX:Math.floor((a.width-side)/2),originY:Math.floor((a.height-side)/2),width:side,height:side}},{resize:{width:320}}],{compress:.65,format:SaveFormat.JPEG,base64:true});
+ validate(out.base64&&out.base64.length<179950,'Escolha uma imagem menor.');
+ change('data:image/jpeg;base64,'+out.base64);setErr('');
+ }catch(e){setErr(errorText(e))}
+ }
+ return box({gap:10},uri?h(Image,{source:{uri},style:{width:110,height:110,borderRadius:55,alignSelf:'center'}}):null,
+ change&&box(row,btn('Escolher foto',choose),uri&&btn('Remover foto',()=>change(''))),!!err&&txt(err,14,gold));
+}
+function Cover({id}){
+ const [failed,F]=useState(false);
+ return failed?txt('♫',27,gold):h(Image,{source:{uri:'https://coverartarchive.org/release/'+id+'/front-250'},accessibilityLabel:'Capa do álbum',onError:()=>F(true),style:{height:64,width:64,borderRadius:10}});
+}
+const kinds={artist:'Artistas',release:'Álbuns',recording:'Faixas'};
+const modes={friends:'Amizades',dating:'Namoro'};
+function Music({me,update}){
+ const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false);
+ async function search(){
+ if(busy||q.trim().length<2)return;
+ B(true);I([]);M('Buscando…');
+ try{
+ const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+anon,'Content-Type':'application/json'},body:JSON.stringify({kind,q})});
+ if(!res.ok)throw Error();const data=await res.json();I(data.items);M(data.items.length?'':'Nada encontrado.');
+ }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
+ }
+ const toggle=(kind,mbid,on)=>update('favorite',{kind,mbid,on});
+ return box({gap:12},label('Sua biblioteca'),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
+ field('Nome ou título',q,x=>{Q(x);I([])},{maxLength:100,editable:!busy,onSubmitEditing:search}),
+ btn('Buscar no MusicBrainz',search,true,busy||q.trim().length<2),!!msg&&txt(msg,15,gold),
+ ...items.map(item=>{
+ const saved=me.favorites.some(f=>f.kind===kind&&f.mbid===item.id);
+ const info=[item['artist-credit']?.map(c=>c.name||c.artist?.name).join(', '),item.date,item.country,item.disambiguation].filter(Boolean).join(' · ');
+ return h(View,{style:pad,key:item.id},box(row,kind==='release'&&h(Cover,{id:item.id}),box({flex:1},label(item.title||item.name),txt(info,14,muted))),
+ btn(saved?'Remover dos favoritos':'Favoritar',()=>toggle(kind,item.id,!saved),!saved))}),
+ label('Favoritos'),...me.favorites.map(f=>h(View,{key:f.kind+f.mbid,style:pad},box(row,f.kind==='release'&&h(Cover,{id:f.mbid}),txt(f.label,17,'white',true)),btn('Remover',()=>toggle(f.kind,f.mbid,false)))),
+ txt('Metadados do MusicBrainz • Capas do Cover Art Archive',13,muted));
+}
+
+function Profile({me,update}){
+ const [p,set]=useState({...me.profile,gender:me.settings.gender,genres:(me.profile?.genres||[]).join(', ')});
+ const edit=k=>v=>set(old=>({...old,[k]:v}));
+ return box({gap:13},label(me.profile?'Meu perfil':'Vamos criar seu perfil'),
+ h(Photo,{uri:p.photo,change:edit('photo')}),field('Nome de exibição',p.display_name,edit('display_name'),{maxLength:50}),
+ field('Gênero pessoal • opcional e privado',p.gender,edit('gender'),{maxLength:60}),
+ field('Minha bio',p.bio,edit('bio'),{multiline:true,maxLength:400}),
+ field('Gêneros musicais separados por vírgulas',p.genres,edit('genres'),{multiline:true,placeholder:'Deep house, samba, jazz…'}),
+ txt('Todos os estilos são aceitos. Os gêneros e favoritos em comum ajudam a sugerir pessoas e eventos. Sua foto e bio pessoais não são copiadas para os modos sociais.',14,muted),
+ btn('Salvar perfil',()=>update('save',{...p,genres:p.genres.split(',').map(x=>x.trim()).filter(Boolean)}),true,!p.display_name?.trim()),
+ ...Object.entries(kinds).map(([k,title])=>box(pad,label(title),txt(me.favorites.filter(f=>f.kind===k).map(f=>f.label).join(' · ')||'Escolha favoritos na aba Música.',15,muted))));
+}
+function Celebration({match,open,close}){
+ const scale=useRef(new Animated.Value(0.84)).current;
+ useEffect(()=>{const anim=Animated.spring(scale,{toValue:1,useNativeDriver:true,friction:6});anim.start();return()=>anim.stop()},[scale]);
+ return h(Animated.View,{style:{...pad,transform:[{scale}]}},label('Deu Match!'),
+ txt(match.display_name+' • '+match.score+'% de sintonia',22,gold,true),
+ txt(match.common.join(' · ')),btn('Conversar',()=>open(match),true),btn('Continuar',close));
+}
+function Mode({me,ch,update,refresh,open}){
+ const current=me.modes[ch]||{enabled:false,low:18,high:110,min_score:0,bio:'',photo:''};
+ const [p,set]=useState(current),[editing,E]=useState(!current.enabled),[cards,C]=useState([]),[match,M]=useState(null),[reason,R]=useState(''),[msg,S]=useState(''),[busy,B]=useState(false);
+ const edit=k=>v=>set(old=>({...old,[k]:v}));
+ useEffect(()=>{let active=true;if(current.enabled&&!editing)rpc('discover',{mode:ch}).then(a=>{if(active)C(a)}).catch(e=>{if(active)S(errorText(e))});return()=>{active=false}},[ch,editing,current.enabled,refresh]);
+ const card=cards[0];
+ async function vote(op,like=false){
+ if(!card||busy)return;B(true);
+ try{
+ const r=await rpc(op,{mode:ch,target:card.peer,like,reason});
+ if(r.match)M({...card,id:r.match,mode:ch});
+ if(op==='report'||op==='block')await update('me',{});
+ C(await rpc('discover',{mode:ch}));R('');S('');
+ }catch(e){S(errorText(e))}finally{B(false)}
+ }
+ if(editing)return box({gap:12},label('Configurar '+modes[ch]),
+ txt('Somente nesta modalidade serão exibidos seu nome, idade, foto e bio deste modo e gostos em comum. A outra modalidade permanece independente.',15,muted),
+ h(Photo,{uri:p.photo,change:edit('photo')}),field('Bio para '+modes[ch],p.bio,edit('bio'),{maxLength:400,multiline:true}),
+ field('Idade mínima',p.low,edit('low'),{keyboardType:'number-pad'}),field('Idade máxima',p.high,edit('high'),{keyboardType:'number-pad'}),
+ field('Sintonia mínima (%)',p.min_score,edit('min_score'),{keyboardType:'number-pad'}),
+ btn(current.enabled?'Salvar preferências':'Ativar '+modes[ch],async()=>{if(+p.low<18||+p.high>120||+p.low>+p.high||+p.min_score<0||+p.min_score>100)return S('Revise as idades e o percentual.');
+ if(await update('mode',{...p,enabled:true,mode:ch}))E(false)},true),
+ current.enabled&&btn('Desativar e pausar conversas',async()=>{if(await update('mode',{...current,enabled:false,mode:ch})){C([]);M(null)}}),!!msg&&txt(msg,15,gold));
+ if(match)return h(Celebration,{match,open,close:()=>M(null)});
+ return box({gap:14},btn('Configurar '+modes[ch],()=>E(true)),!!msg&&txt(msg,15,gold),
+ card?box(pad,h(Photo,{uri:card.photo}),label(card.display_name+', '+card.age),txt(card.score+'% de sintonia',24,gold,true),
+ txt(card.bio),txt('Em comum',14,muted),txt(card.common.join(' · '),18,'white',true),
+ box(row,btn('Passar',()=>vote('vote'),false,busy),btn('Curtir',()=>vote('vote',true),true,busy)),
+ btn('Bloquear',()=>vote('block'),false,busy),field('Motivo da denúncia',reason,R,{maxLength:500}),btn('Denunciar e bloquear',()=>vote('report'),false,busy||!reason.trim())):
+ box(pad,txt('Nenhuma nova sugestão por enquanto. Adicione artistas e gêneros ou ajuste os filtros.'),btn('Rever perfis ignorados',async()=>{if(await update('reset',{mode:ch}))C(await rpc('discover',{mode:ch}).catch(()=>[]))})),
+ txt('A sintonia considera os gostos compartilhados em relação ao total dos dois perfis. Artistas têm peso 4, faixas 3, álbuns 2 e gêneros 1.',14,muted));
+}
+function Chat({user,pair,open,update}){
+ const [list,L]=useState([]),[messages,M]=useState([]),[draft,D]=useState(''),[error,E]=useState(''),[reason,R]=useState(''),[busy,B]=useState(false),[confirm,F]=useState('');
+ const pid=pair?.id;
+ const merge=rows=>M(old=>Array.from(new Map([...old,...rows].map(r=>[r.id,r])).values()).sort((a,b)=>a.id-b.id));
+ useEffect(()=>{
+ let live=true;
+ async function load(){
+ try{const rows=await rpc(pid?'history':'pairs',pid?{pair:pid}:{});if(live){if(pid)merge(rows);else L(rows);E('')}}
+ catch(e){if(live){E(errorText(e));M([]);L([])}}
+ }
+ const channel=pid?db.channel('wavia-'+pid).on('postgres_changes',{schema:'public',table:'wavia_messages',event:'INSERT',filter:'pair_id=eq.'+pid},event=>{if(live)merge([event.new])}).subscribe(status=>{if(status==='SUBSCRIBED')load()}):null;
+ load();const timer=setInterval(load,20000);
+ return()=>{live=false;clearInterval(timer);if(channel)db.removeChannel(channel)};
+ },[pid]);
+ async function send(){
+ if(busy||!draft.trim())return;B(true);
+ try{merge([await rpc('send',{pair:pid,body:draft})]);D('')}catch(e){E(errorText(e))}finally{B(false)}
+ }
+ async function moderate(op){
+ if(confirm!==op)return F(op);
+ if(await update(op,{target:pair.peer,mode:pair.mode,reason}))open(null);
+ }
+ if(!pair)return box({gap:12},label('Conversas'),!!error&&txt(error,14,gold),!list.length&&txt('Suas conexões recíprocas aparecem aqui.',16,muted),
+ ...list.map(p=>h(View,{key:p.id,style:pad},btn(p.display_name+' · '+modes[p.mode],()=>open(p),true))));
+ return box({gap:12},btn('Voltar às conversas',()=>open(null)),label(pair.display_name+' · '+modes[pair.mode]),!!error&&txt(error,14,gold),
+ messages.length>=60&&btn('Carregar anteriores',async()=>{try{merge(await rpc('history',{pair:pid,before:messages[0].id}))}catch(e){E(errorText(e))}}),
+ ...messages.map(m=>h(View,{key:m.id,style:{...pad,maxWidth:'86%',alignSelf:m.sender===user?'flex-end':'flex-start',backgroundColor:m.sender===user?'#7028b2':'#41315a'}},txt(m.body),txt(new Date(m.sent_at).toLocaleString('pt-BR'),12,muted))),
+ field('Mensagem',draft,D,{multiline:true,maxLength:2000,editable:!busy}),btn('Enviar',send,true,busy||!draft.trim()),
+ txt('Desfazer uma conexão apaga a conversa para ambos. Bloquear encerra todas as conexões com a pessoa.',14,muted),
+ btn(confirm==='undo'?'Confirmar desfazer':'Desfazer Match',()=>moderate('undo')),btn(confirm==='block'?'Confirmar bloqueio':'Bloquear',()=>moderate('block')),
+ field('Descreva o ocorrido',reason,R,{maxLength:500}),btn(confirm==='report'?'Confirmar denúncia':'Denunciar e bloquear',()=>moderate('report'),false,!reason.trim()));
+}
+function Community({me}){
+ const [events,E]=useState([]),[msg,S]=useState('Carregando…');
+ useEffect(()=>{let active=true;if(me.settings.community)rpc('events').then(r=>{if(active){E(r);S(r.length?'':'Nenhum show ou evento compatível publicado ainda.')}}).catch(e=>S(errorText(e)));return()=>{active=false}},[me]);
+ if(!me.settings.community)return txt('Comunidade desativada. Altere essa opção em Privacidade.');
+ return box({gap:12},label('Na sua frequência'),txt('Shows e eventos por bandas, artistas e estilos favoritos. Sem usar GPS.',15,muted),
+ !!msg&&txt(msg),...events.map(e=>h(View,{key:e.id,style:pad},label(e.title),txt(e.city+' · '+new Date(e.starts_at).toLocaleString('pt-BR')),txt(e.reasons.join(' · '),16,gold),
+ btn('Ver evento',()=>Linking.openURL(e.source_url).catch(()=>S('Não foi possível abrir o evento.')),true))));
+}
+
+async function logout(){await db.auth.signOut({scope:'local'})}
+function Privacy({me,update}){
+ const [pass,P]=useState(''),[confirm,C]=useState(''),[error,E]=useState(''),[busy,B]=useState(false);
+ async function remove(){
+ B(true);
+ try{
+ const {data:{session}}=await db.auth.getSession();
+ const res=await fetch(url+'/functions/v1/wavia-delete',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({password:pass,confirm})});
+ if(!res.ok)throw Error();
+ await logout();
+ }catch{E('Não foi possível excluir. Confira a senha e tente de novo.')}finally{B(false)}
+ }
+ return box({gap:14},label('Privacidade'),
+ txt('Comunidade • recomendações musicais. Seu perfil pessoal não aparece automaticamente nas sugestões de pessoas.'),
+ btn(me.settings.community?'Desativar Comunidade':'Ativar Comunidade',()=>update('settings',{community:!me.settings.community})),
+ ...Object.entries(modes).map(([key,v])=>box(pad,txt(v+(me.modes[key]?.enabled?' • ativo':' • desativado')),me.modes[key]?.enabled&&btn('Pausar '+v,()=>update('mode',{...me.modes[key],enabled:false})))),
+ txt('Radar desativado. Esta versão não solicita acesso à localização.',15,muted),
+ label('Bloqueios'),...me.blocked.map(b=>h(View,{key:b.peer},btn('Desbloquear '+b.display_name,()=>update('unblock',{target:b.peer})))),
+ btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
+ field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),
+ !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR'));
+}
+function Home({user}){
+ const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
+ const lock=useRef(false),seen=useRef(null);
+ const [newPair,notify]=useState(null);
+ const watch=!!(me?.modes?.friends?.enabled||me?.modes?.dating?.enabled);
+ useEffect(()=>{
+   if(!watch){seen.current=null;notify(null);return}
+   let live=true;
+   async function poll(){
+     if(AppState.currentState==='background')return;
+     try{
+       const rows=await rpc('pairs');
+       if(!live)return;
+       const ids=new Set(rows.map(p=>p.id));
+       const fresh=seen.current&&rows.find(p=>!seen.current.has(p.id));
+       seen.current=ids;
+       notify(old=>fresh||(old&&ids.has(old.id)?old:null));
+     }catch{if(live)notify(null)}
+   }
+   poll();const timer=setInterval(poll,30000);
+   return()=>{live=false;clearInterval(timer)};
+ },[watch]);
+ async function update(op='me',d={}){
+ if(lock.current)return false;lock.current=true;E('');N('');
+ try{
+ const data=await rpc(op,d);set(data);
+ if(op==='save'){T('music');N('Perfil salvo. Personalize seus favoritos.')}
+ else if(op!=='me')N('Alterações salvas.');
+ return true;
+ }catch(e){E(errorText(e));return false}finally{lock.current=false}
+ }
+ useEffect(()=>{update()},[]);
+ function open(p){A(p);T('chat')}
+ const ready=!!me?.profile;
+ const nav={community:'Comunidade',music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
+ return h(Page,{key:tab},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
+ !!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
+ !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
+ !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
+ !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
+ tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update}):
+ tab==='privacy'?h(Privacy,{me,update}):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
+ box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch,me,ch,open,update,refresh})));
+}
+export default function Wavia(){
+ const [user,U]=useState(null),[recover,R]=useState(false),[error,E]=useState('');
+ useEffect(()=>{
+ const {data:{subscription}}=db.auth.onAuthStateChange((event,session)=>{U(session?.user?.id||null);if(!session)R(false);if(event==='PASSWORD_RECOVERY')R(true)});
+ async function receive(link){
+ if(!link||!link.startsWith(redirect+'#'))return;
+ const params=new URLSearchParams(link.split('#')[1]);
+ if(!['signup','recovery'].includes(params.get('type')))return;
+ if(params.get('type')==='signup'){E('E-mail confirmado. Entre com sua senha.');return}
+ try{
+ const access_token=params.get('access_token'),refresh_token=params.get('refresh_token');
+ if(!access_token||!refresh_token)throw Error();
+ R(true);check(await db.auth.setSession({access_token,refresh_token}));E('');
+ }catch{R(false);E('Link inválido ou expirado. Solicite outro.')}
+ }
+ Linking.getInitialURL().then(receive).catch(()=>{});
+ const listen=Linking.addEventListener('url',e=>receive(e.url));
+ const app=AppState.addEventListener('change',state=>state==='active'?db.auth.startAutoRefresh():db.auth.stopAutoRefresh());
+ return()=>{listen.remove();app.remove();subscription.unsubscribe();db.auth.stopAutoRefresh()};
+ },[]);
+ return h(SafeAreaProvider,null,!user&&!!error&&txt(error,15,'#662699'),
+ user&&!recover?h(Home,{user,key:user}):h(Auth,{key:recover?'reset':'auth',recovery:recover,finish:()=>R(false)}));
+}
+
