@@ -1,0 +1,15 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+const source=fs.readFileSync(__dirname+'/src/components/Wavia.js','utf8');
+const ctx={createClient:()=>({}),useState:v=>[v,()=>{}],useEffect:()=>{},useRef:()=>({}),Platform:{OS:'android'},h:(type,...args)=>({type,args}),console};
+for(const x of ['View','Image','Pressable','LinearGradient','Text','TextInput','SafeAreaProvider','SafeAreaView','KeyboardAvoidingView','ScrollView'])ctx[x]=x;
+vm.runInNewContext(source.replace(/^import .*;$/gm,'').replace('export default function','function'),ctx);
+assert.equal(ctx.birthday('28/02/1996'),'1996-02-28');
+for(const value of ['31/02/1996','01/01/2020','30/03/1890','XX','01/01/2100'])assert.throws(()=>ctx.birthday(value));
+assert.ok(!source.includes('service_role'));
+assert.ok(!source.includes('expo-location'));
+const me={settings:{gender:'',community:true},modes:{},profile:{genres:['house']},blocked:[],favorites:[]};
+for(const name of ['Auth','Photo','Logo','Cover','Profile','Music','Mode','Chat','Privacy','Community','Home','Wavia']){
+ const out=ctx[name]({me,ch:'dating',user:'test',uri:'',id:'test'});assert.ok(out.type,name);
+}
+assert.equal(ctx.errorText({message:'Invalid login credentials'}),'E-mail ou senha inválidos.');
+console.log('PASS: calendar checks, 12 component first-render smoke tests with mocks, auth error and no service key / GPS import');
