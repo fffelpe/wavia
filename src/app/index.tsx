@@ -1,98 +1,87 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import RadarMap from '../components/radar-map';
+import { useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+const categories = [
+  ['Shows', 'casas de shows'], ['Clubes', 'clubes de música eletrônica'],
+  ['Vinil', 'lojas de discos de vinil'], ['Ao vivo', 'bares com música ao vivo'],
+] as const;
+const embedKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_EMBED_KEY;
+const initialCity = 'São Paulo, SP';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+export default function RadarScreen() {
+  const [region, setRegion] = useState(initialCity);
+  const [category, setCategory] = useState(0);
+  const [query, setQuery] = useState(categories[0][1] + ' em ' + initialCity);
+  const [error, setError] = useState('');
+  const embedded = Platform.OS === 'web' && !!embedKey;
+  const encoded = encodeURIComponent(query);
+  function openMaps(term: string) {
+    setError('');
+    Linking.openURL('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(term))
+      .catch(() => setError('Não foi possível abrir o Google Maps. Verifique a conexão.'));
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+  function search() {
+    const city = region.trim();
+    if (city.length < 2) return setError('Informe um bairro ou uma cidade.');
+    const term = categories[category][1] + ' em ' + city;
+    setError('');
+    setQuery(term);
+    if (!embedded) openMaps(term);
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <SafeAreaView style={s.page}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+        <Text style={s.brand}>WAVIA</Text>
+        <Text style={s.heading}>Radar</Text>
+        <RadarMap category={categories[category][1]} />
+        <Text style={s.subtitle}>Buscar por bairro ou cidade</Text>
+        <TextInput accessibilityLabel="Bairro ou cidade" style={s.input} value={region}
+          onChangeText={setRegion} maxLength={100} placeholder="Bairro ou cidade"
+          placeholderTextColor="#c9bee3" returnKeyType="search" onSubmitEditing={search} />
+        <View style={s.row}>
+          {categories.map(([label], index) => (
+            <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: category === index }}
+              onPress={() => setCategory(index)} style={[s.option, category === index && s.selected]}>
+              <Text style={s.label}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable accessibilityRole="button" onPress={search} style={s.action}>
+          <Text style={s.label}>{embedded ? 'Atualizar mapa' : 'Buscar no Google Maps'}</Text>
+        </Pressable>
+        {!!error && <Text accessibilityLiveRegion="polite" style={s.subtitle}>{error}</Text>}
+        {Platform.OS === 'web' && embedKey ? (
+          <View style={s.map}>
+            <iframe title={'Mapa de ' + query} width="100%" height="100%" style={{ border: 0 }}
+              referrerPolicy="no-referrer-when-downgrade" allowFullScreen
+              src={'https://www.google.com/maps/embed/v1/search?key=' + encodeURIComponent(embedKey) + '&q=' + encoded + '&language=pt-BR'} />
+          </View>
+        ) : null}
+        {embedded && <Pressable accessibilityRole="link" onPress={() => openMaps(query)} style={s.option}>
+          <Text style={s.label}>Abrir no Google Maps</Text>
+        </Pressable>}
+        <Text style={s.note}>A busca envia o tipo de lugar e a região ao Google Maps. Selecione um local no mapa para traçar a rota.</Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#1b0c36' },
+  body: { padding: 22, paddingBottom: 130, gap: 16, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  brand: { color: '#ffce57', fontWeight: '800', letterSpacing: 3 },
+  heading: { fontWeight: '800', fontSize: 34, color: 'white' },
+  subtitle: { color: '#efe6ff', fontSize: 18 },
+  input: { color: 'white', backgroundColor: '#32204e', borderColor: '#8975a3', borderWidth: 1,
+    padding: 16, borderRadius: 18, fontSize: 17 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: { backgroundColor: '#402d5e', minHeight: 46, paddingHorizontal: 12, borderRadius: 24,
+    flexGrow: 1, justifyContent: 'center' },
+  selected: { backgroundColor: '#8129c6' },
+  action: { backgroundColor: '#ba186f', minHeight: 52, borderRadius: 28, justifyContent: 'center' },
+  label: { textAlign: 'center', fontWeight: '700', color: 'white', fontSize: 15 },
+  map: { height: 410, borderRadius: 22, overflow: 'hidden' },
+  note: { color: '#cfc3eb', fontSize: 15, lineHeight: 22 },
 });
