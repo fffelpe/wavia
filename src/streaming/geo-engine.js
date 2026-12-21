@@ -1,7 +1,7 @@
 // Only approximate search coordinates leave the device. No location history.
 const {area,point}=require('./area');
 function cancelled(signal){if(signal?.aborted)throw Error('cancelled')}
-async function locateDevice(location,km,signal){
+async function readPosition(location,signal){
  cancelled(signal);
  const permission=await location.requestForegroundPermissionsAsync();
  cancelled(signal);
@@ -10,9 +10,24 @@ async function locateDevice(location,km,signal){
  cancelled(signal);
  const current=await location.getCurrentPositionAsync({accuracy:location.Accuracy.Balanced});
  cancelled(signal);
- const origin=area(current?.coords?.latitude,current?.coords?.longitude,km);
+ const p=point(current?.coords?.latitude,current?.coords?.longitude);
+ if(!p)throw Error('region');
+ return p;
+}
+async function locateDevice(location,km,signal){
+ const p=await readPosition(location,signal);
+ const origin=area(p.lat,p.lon,km);
  if(!origin)throw Error('region');
  return {origin,city:''};
+}
+// Fixed 0.25-degree cells (~25 km in Brazil). Raw GPS never leaves this helper.
+function regionCell(lat,lon){
+ const p=point(lat,lon);
+ return p?{latCell:Math.floor(p.lat*4),lonCell:Math.floor(p.lon*4)}:null;
+}
+async function locateRegion(location,signal){
+ const p=await readPosition(location,signal);
+ return regionCell(p.lat,p.lon);
 }
 function venuePosition(event){
  const p=event?.venuePosition;
@@ -37,4 +52,4 @@ function directionsLink(event){
  const destination=p?p.lat+','+p.lon:[event.venue,event.city,'Brasil'].filter(Boolean).join(', ');
  return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination);
 }
-module.exports={locateDevice,venuePosition,venuePins,pinRegion,directionsLink};
+module.exports={locateDevice,locateRegion,regionCell,venuePosition,venuePins,pinRegion,directionsLink};

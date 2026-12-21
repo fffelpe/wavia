@@ -7,6 +7,8 @@ export type VenuePin = {
 };
 export type RadarEventMapProps = {
   pins: VenuePin[];
+  title?: string;
+  note?: string;
   region: {
     latitude: number;
     longitude: number;

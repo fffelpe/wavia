@@ -1,6 +1,6 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
 const source=fs.readFileSync(__dirname+'/src/components/Wavia.js','utf8');
-const ctx={...require('./src/streaming/agendas.js'),...require('./src/streaming/area.js'),...require('./src/streaming/mobile.js'),...require('./src/streaming/geo-engine.js'),...require('./src/streaming/access.js'),process:{env:{}},CachedImage:'CachedImage',useWindowDimensions:()=>({width:360,fontScale:1}),createClient:()=>({}),useState:v=>[v,()=>{}],useEffect:()=>{},useRef:()=>({}),useCallback:f=>f,Platform:{OS:'android'},h:(type,...args)=>({type,args}),console};
+const ctx={...require('./src/streaming/agendas.js'),...require('./src/streaming/area.js'),...require('./src/streaming/mobile.js'),...require('./src/streaming/geo-engine.js'),...require('./src/streaming/access.js'),...require('./src/streaming/places.js'),process:{env:{}},CachedImage:'CachedImage',useWindowDimensions:()=>({width:360,fontScale:1}),createClient:()=>({}),useState:v=>[v,()=>{}],useEffect:()=>{},useRef:()=>({}),useCallback:f=>f,Platform:{OS:'android'},h:(type,...args)=>({type,args}),console};
 for(const x of ['View','Image','Pressable','LinearGradient','Text','TextInput','SafeAreaProvider','SafeAreaView','KeyboardAvoidingView','ScrollView'])ctx[x]=x;
 vm.runInNewContext(source.replace(/^import .*;$/gm,'').replace('export default function','function'),ctx);
 assert.equal(ctx.birthday('28/02/1996'),'1996-02-28');

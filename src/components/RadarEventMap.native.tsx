@@ -4,13 +4,13 @@ import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 
 import type { RadarEventMapProps } from './RadarEventMap.types';
 
-export default function RadarEventMap({ pins, region }: RadarEventMapProps) {
+export default function RadarEventMap({ pins, region, title = 'Eventos no mapa', note = 'Locais públicos dos eventos encontrados.' }: RadarEventMapProps) {
   const enabled = Constants.expoConfig?.extra?.radarGoogle?.[Platform.OS] === true;
   if (!enabled || !pins.length) return null;
   return (
     <View style={s.card}>
-      <Text style={s.title}>Eventos no mapa</Text>
-      <Text style={s.note}>Locais públicos dos eventos encontrados.</Text>
+      <Text style={s.title}>{title}</Text>
+      <Text style={s.note}>{note}</Text>
       <MapView
         key={pins.map(p => [p.id, p.latitude, p.longitude].join(':')).join('|')}
         provider={PROVIDER_GOOGLE}
@@ -19,7 +19,7 @@ export default function RadarEventMap({ pins, region }: RadarEventMapProps) {
         showsUserLocation={false}
         showsMyLocationButton={false}
         toolbarEnabled={false}
-        accessibilityLabel="Mapa dos locais de eventos"
+        accessibilityLabel={title}
       >
         {pins.map((pin, index) => (
           <Marker key={pin.id + ':' + index} coordinate={{

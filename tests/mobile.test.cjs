@@ -233,3 +233,79 @@ test('gateway denies unverified, disabled radar and unpaid extended radius befor
   if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;
  }
 });
+
+test('person location is quantized into a fixed cell, without raw GPS data',async()=>{
+ const {regionCell,locateRegion}=require('../src/streaming/geo-engine');
+ assert.deepEqual(regionCell(-23.5511695,-46.6340198),{latCell:-95,lonCell:-187});
+ assert.deepEqual(regionCell(-23.7,-46.7),{latCell:-95,lonCell:-187});
+ assert.equal(regionCell(51,-1),null);
+ const location={Accuracy:{Balanced:3},requestForegroundPermissionsAsync:async()=>({status:'granted'}),
+  hasServicesEnabledAsync:async()=>true,getCurrentPositionAsync:async()=>({coords:{latitude:-23.5511695,longitude:-46.6340198}})};
+ assert.deepEqual(await locateRegion(location),{latCell:-95,lonCell:-187});
+ await assert.rejects(locateRegion({...location,requestForegroundPermissionsAsync:async()=>({status:'denied'}),getCurrentPositionAsync:()=>assert.fail()}),/permission/);
+});
+
+const {discoverPlaces}=require('../gateway/places.cjs');
+const placeFixture={id:'place-1',displayName:{text:'Casa de shows'},formattedAddress:'São Paulo, SP, Brasil',
+ addressComponents:[{types:['country'],shortText:'BR'},{types:['administrative_area_level_2'],longText:'São Paulo'}],
+ location:{latitude:-23.56,longitude:-46.63},attributions:[{provider:'Fonte',providerUri:'https://example.org'}]};
+test('Places searches public venues in Brazil and returns only required map fields, with attributions',async()=>{
+ let calls=0;
+ const fetcher=async(url,opts)=>{
+  calls++;
+  assert.equal(url,'https://places.googleapis.com/v1/places:searchText');
+  assert.equal(opts.headers['X-Goog-Api-Key'],'restricted-server-key');
+  assert.equal(opts.headers.Authorization,undefined);
+  assert.ok(!opts.headers['X-Goog-FieldMask'].includes('photos'));
+  const body=JSON.parse(opts.body);assert.equal(body.regionCode,'BR');assert.equal(body.includedType,'concert_hall');
+  assert.equal(body.pageSize,10);assert.ok(body.textQuery.includes('São Paulo'));
+  return Response.json({places:[placeFixture,placeFixture,{...placeFixture,id:'wrong-city',addressComponents:[{types:['country'],shortText:'BR'},{types:['locality'],longText:'Recife'}]},{...placeFixture,id:'foreign',addressComponents:[{types:['country'],shortText:'US'}]}]});
+ };
+ const query={city:'São Paulo',origin:null,category:'shows'};
+ const {places}=await discoverPlaces(query,'restricted-server-key',fetcher);
+ assert.equal(places.length,1);assert.equal(places[0].id,'place-1');assert.deepEqual(places[0].venuePosition,{lat:-23.56,lon:-46.63});
+ assert.deepEqual(places[0].attributions,[{provider:'Fonte',url:'https://example.org/'}]);
+ await discoverPlaces(query,'restricted-server-key',fetcher);assert.equal(calls,2); // No Places cache.
+ await assert.rejects(discoverPlaces({...query,category:'constructor'},'key',()=>assert.fail()),/invalid/);
+});
+test('Places search by radius restricts to the approximate area and filters outside circle',async()=>{
+ const {places}=await discoverPlaces({origin:{lat:-23.55,lon:-46.63,km:5},category:'shows'},'key',async(url,opts)=>{
+  const b=JSON.parse(opts.body);assert.ok(b.locationRestriction?.rectangle);assert.equal(b.locationBias,undefined);
+  assert.equal(b.textQuery,'casas de shows');
+  return Response.json({places:[placeFixture,{...placeFixture,id:'far',location:{latitude:-23.2,longitude:-46.63}}]});
+ });
+ assert.equal(places.length,1);assert.equal(places[0].distanceKm,1.1);
+ const {placeDirections}=require('../src/streaming/places');
+ const link=new URL(placeDirections(places[0]));assert.equal(link.searchParams.get('destination_place_id'),'place-1');assert.equal(link.searchParams.has('origin'),false);
+});
+test('Places endpoint needs verified age, enabled Radar, allowed radius and explicit provider configuration',async()=>{
+ const {handle}=require('../gateway/server.cjs');
+ const orig=global.fetch;
+ const oldFlag=process.env.WAVIA_GOOGLE_PLACES_ENABLED,oldKey=process.env.GOOGLE_PLACES_SERVER_KEY;
+ let actual=0,access={age_status:'verified',plan:'free',radar_enabled:true};
+ global.fetch=async(url,opts)=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'places-test'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json(access);
+  actual++;return Response.json({places:[placeFixture]});
+ };
+ async function run(header,category='shows'){
+  const res={setHeader(){},end(body){this.body=JSON.parse(body)}};
+  await handle({url:'/venues?city=S%C3%A3o+Paulo&category='+category,method:'POST',headers:{authorization:'Bearer account',...(header?{'x-radar-area':header}:{})}},res);
+  return res;
+ }
+ try{
+  process.env.WAVIA_GOOGLE_PLACES_ENABLED='0';process.env.GOOGLE_PLACES_SERVER_KEY='key';
+  assert.equal((await run()).statusCode,503);assert.equal(actual,0);
+  process.env.WAVIA_GOOGLE_PLACES_ENABLED='1';
+  assert.equal((await run(null,'invalid')).statusCode,400);
+  assert.equal((await run('-23.55,-46.63,25')).statusCode,403);
+  access={age_status:'pending',plan:'free',radar_enabled:false};
+  assert.equal((await run()).statusCode,403);assert.equal(actual,0);
+  access={age_status:'verified',plan:'free',radar_enabled:true};
+  assert.equal((await run()).statusCode,200);assert.equal(actual,1);
+ }finally{
+  global.fetch=orig;
+  if(oldFlag===undefined)delete process.env.WAVIA_GOOGLE_PLACES_ENABLED;else process.env.WAVIA_GOOGLE_PLACES_ENABLED=oldFlag;
+  if(oldKey===undefined)delete process.env.GOOGLE_PLACES_SERVER_KEY;else process.env.GOOGLE_PLACES_SERVER_KEY=oldKey;
+ }
+});

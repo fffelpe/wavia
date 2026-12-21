@@ -40,3 +40,15 @@ Essa divisão inicial é proposta para validação. Nenhuma cobrança ou anúnci
 
 - [App Store — In-App Purchase](https://developer.apple.com/in-app-purchase/)
 - [Google Play Billing](https://developer.android.com/google/play/billing)
+
+
+## Descoberta regional privada
+
+Esta opção é gratuita, começa desligada e é independente em Amizades e Dating. A localização é solicitada somente ao ativar ou atualizar manualmente o filtro. A autorização de localização do Radar não ativa esta opção. O aplicativo transforma uma leitura de GPS em uma célula de 0,25 grau (aproximadamente 25 km, variando com a latitude) antes de enviar apenas seus índices inteiros ao Supabase. A posição GPS original não é gravada no perfil nem enviada ao serviço Places para essa finalidade.
+
+- Sem o filtro ligado nos dois perfis, a descoberta continua por compatibilidade musical apenas quando ambos mantêm a região desativada. Quando um opta por região, somente aparecem candidatos que também optaram e têm região válida na mesma célula. Uma fronteira da célula pode separar pessoas próximas; não é um raio.
+- A atualização ocorre no máximo uma vez a cada 24 horas por modo. As células expiram em sete dias. Desligar o filtro ou pausar o modo apaga os índices imediatamente. Reativar respeita o limite de atualização.
+- O banco protege os índices por RLS e permissões privadas. Nenhuma coordenada, célula, distância individual ou posição no mapa é retornada para outro usuário. A localização aproximada é autodeclarada pelo dispositivo, não comprova presença física. O filtro reduz, mas não elimina, a possibilidade de inferências sobre região.
+- As regras de idade verificada, modos ativos, afinidade e bloqueio continuam valendo. Conversas existentes não são encerradas por mudança de região.
+
+A migração `20261221220807_wavia_private_region_matching.sql` adiciona as funções e políticas. A exclusão de índices expirados é feita na consulta do próprio status ou pelo procedimento interno de manutenção. Em staging, agende uma tarefa diária com uma função de serviço autorizada (proprietário do banco) para executar `select wavia_private.clear_expired_regions();`; não conceda execução a clientes. Regiões expiradas não participam das sugestões, mesmo antes da limpeza. Valide permissões, modo desligado, expiração e revogação em duas contas de teste. Não há rastreamento de fundo.
