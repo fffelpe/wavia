@@ -60,3 +60,57 @@ test('staging refuses production fallback',()=>{
  const source=fs.readFileSync('src/components/Wavia.js','utf8').replace(/^import .*;$/gm,'').replace('export default function','function');
  assert.throws(()=>vm.runInNewContext(source,{process:{env:{EXPO_PUBLIC_STAGE:'staging'}}}),/separado/);
 });
+
+const {discover,geohash}=require('../gateway/concerts.cjs');
+const {area,distance,locate}=require('../src/streaming/area.js');
+const {agendas}=require('../src/streaming/agendas.js');
+const region=area(-23.55,-46.63,10);
+test('reference CEP is optional and coordinates are rounded on device',async()=>{
+ const result=await locate('01001-000',10,null,async(url,opts)=>{
+  assert.equal(url,'https://brasilapi.com.br/api/cep/v2/01001000');
+  assert.equal(opts.credentials,'omit');
+  return Response.json({city:'São Paulo',location:{coordinates:{latitude:'-23.5511695',longitude:'-46.6340198'}}});
+ });
+ assert.deepEqual(result,{city:'São Paulo',origin:region});
+ assert.equal(area(null,0,10),null);assert.equal(area(-23,-46,999),null);
+ assert.equal(geohash({lat:42.6,lon:-5.6}).slice(0,5),'ezs42');
+ assert.ok(Math.abs(distance(region,{...region,lat:-23.45})-11.12)<0.01);
+ await assert.rejects(locate('01001000',10,null,async()=>Response.json({city:'SP'})),/cep/);
+ await assert.rejects(locate('0100100x',10),/cep/);
+});
+const concert={id:1,category:'music',status:'scheduled',country:'BR',date:'2030-02-15',time:'20:30',
+ title:'Show',city:'São Paulo',lat:-23.56,lon:-46.63,venue:'Teatro',artists:['Chic'],url:'https://www.eventim.com.br/event/a'};
+const clock=new Date('2030-01-01T12:00Z');
+test('nearby shows honor radius, provider domains, dates and partial outages',async()=>{
+ const env={TICKETMASTER_API_KEY:'key',EVENTIM_FEED_URL:'https://catalog.invalid/eventim',INGRESSO_FEED_URL:'https://catalog.invalid/ingresso'};
+ let tm,feed;
+ const r=await discover(null,region,env,async(url,opts)=>{
+  if(url.hostname==='app.ticketmaster.com'){tm=url;return Response.json({page:{totalElements:0}})}
+  if(url.pathname==='/ingresso')throw Error();
+  feed=[url.href,opts.headers];
+  return Response.json({events:[concert,{...concert,lon:-47},{...concert,lat:null},{...concert,date:'2020-01-01'},
+   {...concert,status:'cancelled'},{...concert,category:'sports'},{...concert,url:'https://eventim.com.br.fake.org'}]});
+ },clock);
+ assert.equal(tm.searchParams.get('geoPoint'),geohash(region));
+ assert.equal(tm.searchParams.get('unit'),'km');assert.equal(tm.searchParams.has('city'),false);
+ assert.deepEqual(feed,['https://catalog.invalid/eventim',{}]);
+ assert.deepEqual(r.sources.map(x=>x.status),['ok','ok','error']);
+ assert.equal(r.events.length,1);
+ assert.equal(r.events[0].distanceKm,1.1);assert.equal(r.events[0].position,undefined);
+});
+test('two providers for one show keep both links, different performances stay separate',async()=>{
+ const {events}=await discover('sao paulo',null,{EVENTIM_FEED_URL:'https://catalog.invalid/ev2',INGRESSO_FEED_URL:'https://catalog.invalid/ig2'},async url=>{
+  return Response.json({events:url.pathname==='/ev2'?[concert,{...concert,id:2,time:'22:00'}]:
+   [{...concert,url:'https://www.ingresso.com/eventos/a'},{...concert,url:'https://www.ingresso.com.fake.org/a'}]});
+ },clock);
+ const rows=eventList(events,'sao paulo','chic',[],[]);
+ assert.equal(rows.length,2);assert.deepEqual(rows[0].offers.map(o=>o.name),['Eventim','Ingresso.com']);
+ assert.equal(rows[1].offers.length,1);
+});
+test('official agendas work independently of partner credentials',async()=>{
+ const data=await discover('Recife',null,{},()=>assert.fail());
+ assert.ok(data.sources.every(s=>s.status==='disabled'));
+ assert.match(agendas('SÃO PAULO')[1].url,/sao-paulo-943/);
+ assert.equal(agendas('unknown')[1].url,'https://www.eventim.com.br/');
+ assert.equal(agendas('unknown')[2].url,'https://www.ingresso.com/eventos');
+});

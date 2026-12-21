@@ -1,3 +1,5 @@
+import {locate,radii} from '../streaming/area';
+import {agendas} from '../streaming/agendas';
 import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
 import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
@@ -315,40 +317,69 @@ function Chat({user,pair,open,update}){
 }
 function Radar({me}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
+ const [near,Near]=useState(false),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
  const [request]=useState(requestSlot);
  useEffect(()=>()=>request.cancel(),[request]);
+ function reset(){Rows([]);Msg('');Place('');Q('')}
+ const valid=near?/^\d{5}-?\d{3}$/.test(cep):city.trim().length>=2;
  async function search(){
-  if(busy||city.trim().length<2)return;
+  if(busy||!valid)return;
   const controller=request.start();
-  Busy(true);Msg('Buscando eventos…');Rows([]);
+  const signal=controller.signal;
+  Busy(true);reset();Msg('Buscando eventos…');
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
-   const local=rpc('events');
+   if(near&&!origin?.startsWith('https://'))return Msg('Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
+   const area=near?await locate(cep,km,signal):null;
+   if(signal.aborted)return;
+   Place(area?.city||city.trim());
    const external=async()=>{
     if(!origin?.startsWith('https://'))throw Error();
     const {data:{session}}=await db.auth.getSession();
-    const res=await fetch(origin+'/events?city='+encodeURIComponent(city.trim()),{method:'POST',headers:{Authorization:'Bearer '+session.access_token},signal:controller.signal});
+    const headers={Authorization:'Bearer '+session.access_token};
+    if(area)headers['X-Radar-Area']=[area.origin.lat,area.origin.lon,km].join(',');
+    const path=area?'/events':'/events?city='+encodeURIComponent(city.trim());
+    const res=await fetch(origin+path,{method:'POST',headers,signal});
     if(!res.ok)throw Error();
-    return (await res.json()).events;
+    const data=await res.json();
+    if(!Array.isArray(data.events)||!Array.isArray(data.sources))throw Error();
+    return data;
    };
-   const [a,b]=await Promise.allSettled([local,external()]);
-   if(controller.signal.aborted)return;
-   const found=eventList([...(a.value||[]),...(b.value||[])],city.trim(),'',me.favorites,me.profile.genres||[]);
-   Rows(found);
-   Msg((found.length?found.length+' evento(s).':'Nenhum evento encontrado.')+(a.status==='rejected'?' Comunidade indisponível.':'')+(b.status==='rejected'?' Ticketmaster indisponível.':''));
-  }finally{if(!controller.signal.aborted)Busy(false)}
+   const [local,remote]=await Promise.allSettled([near?[]:rpc('events'),external()]);
+   if(signal.aborted)return;
+   const sources=remote.value?.sources||[];
+   const available=sources.filter(x=>x.status==='ok').map(x=>x.provider);
+   const failed=sources.filter(x=>x.status==='error').map(x=>x.provider);
+   const rows=[...(local.value||[]),...(remote.value?.events||[])];
+   const found=eventList(rows,near?'':city.trim(),'',me.favorites,me.profile.genres||[]);
+   Rows(rows);
+   Msg([found.length?found.length+' evento(s).':available.length||(!near&&local.status==='fulfilled')?'Nenhum evento encontrado nas fontes consultadas.':'Busca indisponível.',
+    available.length?'Consulta direta em '+available.join(', ')+'.':'Sem consulta direta às bilheterias.',
+    failed.length?'Falha em '+failed.join(', ')+'.':'',local.status==='rejected'?'Comunidade indisponível.':''].filter(Boolean).join(' '));
+  }catch{if(!signal.aborted)Msg('Não foi possível localizar esse CEP. Tente outro ou pesquise por cidade.')}
+  finally{if(!signal.aborted)Busy(false)}
  }
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
- const filtered=eventList(results,city.trim(),query,me.favorites,me.profile.genres||[]);
- return box({gap:14},label('Radar de shows'),txt('Busque por cidade sem usar GPS. Quando disponível, a Ticketmaster recebe a cidade pesquisada.',14,muted),
- field('Cidade no Brasil',city,v=>{City(v);Rows([]);Msg('')},{maxLength:70,editable:!busy,onSubmitEditing:search}),
- btn('Buscar shows',search,true,busy||city.trim().length<2),!!message&&txt(message,14,gold),
- results.length>0&&field('Filtrar por artista, estilo ou evento',query,Q),
+ const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[]);
+ return box({gap:14},label('Radar de shows'),
+ box(row,...[false,true].map(v=>btn(v?'Por CEP':'Por cidade',()=>{Near(v);Cep('');reset()},near===v,busy))),
+ near?box({gap:10},txt('Ao buscar, a BrasilAPI recebe o CEP. O WAVIA e a Ticketmaster usam uma região aproximada. Você pode usar o CEP de um ponto de referência. Sem GPS.',14,muted),
+ field('CEP de referência',cep,v=>{Cep(v);reset()},{maxLength:9,keyboardType:'number-pad',editable:!busy}),
+ box(row,...radii.map(n=>btn(n+' km',()=>{Km(n);reset()},n===km,busy)))):
+ box({gap:8},txt('A busca usa a cidade informada, sem GPS.',14,muted),
+ field('Cidade no Brasil',city,v=>{City(v);reset()},{maxLength:70,editable:!busy,onSubmitEditing:search})),
+ btn('Buscar shows',search,true,busy||!valid),
+ busy&&btn('Cancelar busca',()=>{request.cancel();Busy(false);reset()}),
+ !!message&&txt(message,14,gold),
+ txt('Agendas oficiais',16,'white',true),
+ box(row,...agendas(near?place:city).map(a=>btn(a.name,()=>show(a.url)))),
+ results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,Q),
  results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
  ...filtered.map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
  txt(e.dateOnly?e.starts_at.slice(0,10).split('-').reverse().join('/'):new Date(e.starts_at).toLocaleString('pt-BR')),
+ e.distanceKm!=null&&txt('Aprox. '+e.distanceKm.toLocaleString('pt-BR')+' km em linha reta',14,muted),
  !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
- btn(String(e.id).startsWith('tm-')?'Ver na Ticketmaster':'Ver evento',()=>show(e.source_url),true),
+ ...e.offers.map(o=>btn('Ver em '+o.name,()=>show(o.url),true)),
  !!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))));
 }
 function Community({me}){

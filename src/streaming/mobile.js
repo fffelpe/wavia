@@ -5,18 +5,20 @@ function layout(width,fontScale=1){
 function key(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function eventList(events,city,query,favorites,genres){
  const tastes=new Set([...genres,...favorites.filter(x=>x.kind==='artist').map(x=>x.label)].map(key).filter(Boolean));
- const seen=new Set();
- return events.flatMap(e=>{
-  if(!e?.title || !/^https:\/\//i.test(e.source_url)||!e.city||!e.starts_at)return [];
-  if(city&&key(e.city)!==key(city))return [];
-  const tags=[...new Set([...(e.artists||[]),...(e.genres||[]),...(e.reasons||[])].filter(Boolean))];
-  if(!key([e.title,...tags].join(' ')).includes(key(query)))return [];
-  const id=[key(e.title),key(e.city),e.starts_at.slice(0,10)].join('|');
-  if(seen.has(id))return [];
-  seen.add(id);
+ const seen=new Map();
+ for(const e of events){
+  if(!e?.title || !/^https:\/\//i.test(e.source_url)||!e.city||!e.starts_at)continue;
+  if(city&&key(e.city)!==key(city))continue;
+  const id=[key(e.title),key(e.city),key(e.venue),e.starts_at].join('|');
+  const prev=seen.get(id);
+  const tags=[...new Set([...(prev?.tags||[]),...(e.artists||[]),...(e.genres||[]),...(e.reasons||[])].filter(Boolean))];
+  const offers=prev?.offers||[];
+  if(!offers.some(o=>o.url===e.source_url))offers.push({name:e.provider||'Comunidade',url:e.source_url});
   const reasons=tags.filter(t=>tastes.has(key(t)));
-  return [{...e,reasons,rank:reasons.length}];
- }).sort((a,b)=>b.rank-a.rank||a.starts_at.localeCompare(b.starts_at));
+  seen.set(id,{...(prev||e),tags,offers,reasons,rank:reasons.length});
+ }
+ return [...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
+  .sort((a,b)=>b.rank-a.rank||(a.distanceKm??Infinity)-(b.distanceKm??Infinity)||a.starts_at.localeCompare(b.starts_at));
 }
 function mapsLink(e){
  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([e.venue,e.city,'Brasil'].filter(Boolean).join(', '));

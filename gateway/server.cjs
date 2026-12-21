@@ -2,7 +2,8 @@
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
 const { readLibrary } = require('./providers.cjs');
-const {concerts}=require('./concerts.cjs');
+const {discover,validCity}=require('./concerts.cjs');
+const {area}=require('../src/streaming/area.js');
 const env = process.env;
 const origin = env.STREAM_ORIGIN;
 const callback = origin + '/callback';
@@ -46,13 +47,16 @@ async function handle(req,res) {
  const url=new URL(req.url,origin);
  const get=k=>url.searchParams.get(k);
  if(url.pathname==='/events'&&req.method==='POST'){
-  if(!env.TICKETMASTER_API_KEY)return reply(503);
   const user=await member(req);
   if(!user)return reply(401);
   const count=radarRequests.get(user)||0;
   if(count>=12)return reply(429);
   radarRequests.set(user,count+1);
-  return reply(200,{events:await concerts(get('city'),env.TICKETMASTER_API_KEY)});
+  const header=req.headers['x-radar-area'];
+  const region=header?.split(',')||[];
+  const origin=region.length===3?area(region[0],region[1],Number(region[2])):null;
+  if(header!==undefined?!origin:!validCity(get('city')))return reply(400);
+  return reply(200,await discover(get('city'),origin,env));
  }
  if (url.pathname==='/start' && req.method==='POST') {
   const provider=get('provider');
