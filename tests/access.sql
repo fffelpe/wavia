@@ -23,6 +23,7 @@ grant select on public.wavia_messages to authenticated;
 create policy read_own_conversations on public.wavia_messages for select to authenticated using(wavia_private.in_pair(pair_id));
 \ir ../supabase/migrations/20261221133000_weighted_music_preferences.sql
 \ir ../supabase/migrations/20261221212811_wavia_access_and_entitlements.sql
+\ir ../supabase/migrations/20261221220807_wavia_private_region_matching.sql
 insert into wavia_private.registration values
  ('00000000-0000-0000-0000-000000000001',current_date-interval '30 years',true),
  ('00000000-0000-0000-0000-000000000002',current_date-interval '31 years',true),
@@ -98,5 +99,47 @@ do $$ begin
  assert public.wavia_access_status()->>'age_status'='expired';
  assert public.wavia_request_age_verification()->>'age_status'='pending';
 end $$;
+reset role;
+-- Region privacy: opt-in is independent per mode; a single opted-in user does not expose others.
+update wavia_private.age_verifications set status='verified',verified_at=now(),valid_until=now()+interval '1 year',provider='fixture',provider_reference=member::text where member in ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare status jsonb; begin
+ assert public.wavia_region_status('dating')->>'enabled'='false';
+ status:=public.wavia_update_region('dating',true,-95,-187);
+ assert status->>'active'='true';assert not (status ? 'lat_cell');assert not (status ? 'lon_cell');
+ begin perform public.wavia_update_region('dating',true,-96,-188);raise exception 'cooldown bypass';exception when raise_exception then if sqlerrm<>'region cooldown' then raise;end if;end;
+ begin perform public.wavia_update_region('friends',true,-95,-187);raise exception 'mode gate bypass';exception when insufficient_privilege then null;end;
+ begin perform * from wavia_private.match_regions;raise exception 'region leak';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+do $$ begin
+ assert not exists(select from wavia_private.suggestions('00000000-0000-0000-0000-000000000001','dating'));
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $$ begin
+ assert public.wavia_update_region('dating',true,-95,-187)->>'active'='true';
+end $$;
+reset role;
+do $$ begin
+ assert (select count(*) from wavia_private.suggestions('00000000-0000-0000-0000-000000000001','dating'))=1;
+ assert wavia_private.region_allows('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','friends');
+end $$;
+update wavia_private.match_regions set lon_cell=-188 where member='00000000-0000-0000-0000-000000000002';
+do $$ begin
+ assert not exists(select from wavia_private.suggestions('00000000-0000-0000-0000-000000000001','dating'));
+end $$;
+update wavia_private.match_regions set lon_cell=-187,valid_until=now()-interval '1 day' where member='00000000-0000-0000-0000-000000000002';
+select wavia_private.clear_expired_regions();
+do $$ begin
+ assert not exists(select from wavia_private.suggestions('00000000-0000-0000-0000-000000000001','dating'));
+ assert (select lat_cell is null from wavia_private.match_regions where member='00000000-0000-0000-0000-000000000002');
+end $$;
+update wavia_private.modes set enabled=false where member='00000000-0000-0000-0000-000000000001' and mode='dating';
+do $$ begin assert (select not enabled and lat_cell is null and lon_cell is null from wavia_private.match_regions where member='00000000-0000-0000-0000-000000000001');end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $$ begin assert public.wavia_update_region('dating',false)->>'enabled'='false';end $$;
 reset role;
 rollback;

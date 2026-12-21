@@ -42,10 +42,21 @@ O mapa nativo usa Google Maps em Android e iOS por meio de react-native-maps. El
 
 Referências: [Expo Location SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/), [React Native Maps SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/), [segurança de chaves Google Maps](https://developers.google.com/maps/api-security-best-practices?hl=pt-br).
 
+### Segunda etapa — locais musicais e descoberta regional
+
+A nova aba Locais musicais consulta a [Places API (New)](https://developers.google.com/maps/documentation/places/web-service/text-search) via gateway, com categorias de casas de shows, música ao vivo e clubes noturnos. Locais são estabelecimentos, não eventos confirmados nem ofertas de ingressos. A aba Eventos mantém as fontes anteriores. A busca retorna até dez resultados por consulta; filtros de país, município ou raio podem reduzir esse número. A cobertura e os resultados reais precisam ser validados em staging.
+
+- Habilite Places API (New) no Google Cloud e crie uma chave REST independente, restrita à API e aos IPs de saída do servidor. Configure apenas no gateway `GOOGLE_PLACES_SERVER_KEY` e `WAVIA_GOOGLE_PLACES_ENABLED=1`. Sem isso, a busca integrada fica indisponível e o atalho externo do Maps continua disponível.
+- A rota POST /venues usa a mesma autenticação, verificação 18+, consentimento do Radar, limites de raio e limite de requisições por conta que /events. Estabeleça também cotas de API e alertas de orçamento no Google Cloud.
+- A consulta por cidade não exige GPS. Na busca por raio, o gateway envia uma área delimitadora ao Places e filtra os resultados pela distância em linha reta. Não envia o token ou o identificador do usuário. O aplicativo não mantém cache persistente dos resultados do Places.
+- Os cartões exibem a atribuição Google Maps e as atribuições adicionais fornecidas pelo serviço; no mapa nativo, a atribuição do SDK deve permanecer visível. Preserve a atribuição também na web, conforme as [políticas de Places](https://developers.google.com/maps/documentation/places/web-service/policies). Antes de habilitar, publique os termos de uso e a política de privacidade do WAVIA, incluindo as informações exigidas pelo Google.
+- Os links de trajetos usam o destino público e o Place ID, sem origem pessoal.
+
+A descoberta de pessoas é separada do Places. Consulte [descoberta regional privada](access.md#descoberta-regional-privada). O mapa continua mostrando somente pontos públicos: eventos e estabelecimentos musicais.
+
 ### Etapas futuras
 
-- Migrar consultas geográficas de eventos para PostGIS, com índices espaciais; validar políticas de acesso e proveniência de coordenadas. A primeira etapa usa a busca já disponível no gateway.
-- Avaliar Places API (New) e Geocoding para locais sem coordenadas. Armazenar apenas identificadores e dados autorizados pelos termos, sem cache indiscriminado.
-- Implementar compatibilidade por distância aproximada para amizades e namoro somente quando os dois usuários optarem, com proteção contra triangulação. Nunca revelar a localização de pessoas em um mapa.
-- Definir funcionalidades gratuitas e pagas sem condicionar controles de segurança e privacidade ao pagamento; implementar direitos de acesso e validação de compras no servidor.
-- Reforçar a verificação de idade 18+ antes do lançamento, além da data de nascimento declarada. Definir método, tratamento mínimo de dados e validação no servidor; não armazenar documentos de identidade sem necessidade.
+- Migrar consultas geográficas de eventos licenciados para PostGIS, com índices espaciais e validação da proveniência de coordenadas. Não armazenar conteúdo do Places indiscriminadamente.
+- Testar Places com chave restrita e SDKs nativos em staging, verificar atribuição, desempenho, acessibilidade e custos.
+- Agendar a limpeza de regiões expiradas e testar as regras com contas distintas em staging antes do lançamento.
+- Integrar provedor externo de verificação 18+ e validar compras reais no servidor antes de liberar o app.

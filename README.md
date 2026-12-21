@@ -31,7 +31,8 @@ Prévias ilustrativas com dados simulados. Toque em uma tela para ampliar.
 
 - A Comunidade começa ativa. Amizades e Namoro são opcionais e têm preferências próprias.
 - A data de nascimento é privada. O aplicativo exige idade mínima de 18 anos.
-- O Radar começa desativado. Para pesquisar por cidade, ative-o em Privacidade. A busca por cidade ou CEP de referência não solicita GPS. O modo Minha localização é opcional e usa somente uma posição aproximada durante a busca. Consulte as [fontes e limites do Radar](docs/radar.md). A abertura do Google Maps é opcional.
+- O Radar começa desativado. Para pesquisar por cidade, ative-o em Privacidade. A busca por cidade ou CEP de referência não solicita GPS. O modo Minha localização é opcional e usa somente uma posição aproximada durante a busca. Consulte as [fontes e limites do Radar](docs/radar.md). A abertura do Google Maps é opcional. O Radar separa eventos de locais musicais, com Google Places disponível quando o gateway habilitar a integração.
+- Amizades e Dating podem usar região aproximada com consentimento independente. Nenhuma localização pessoal aparece no mapa. Consulte [privacidade regional](docs/access.md#descoberta-regional-privada).
 - O app permite bloquear e denunciar perfis. A conversa fica disponível após o interesse mútuo.
 
 ## Música e afinidade

@@ -3,6 +3,8 @@ const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
 const { readLibrary } = require('./providers.cjs');
 const {discover,validCity}=require('./concerts.cjs');
+const {discoverPlaces}=require('./places.cjs');
+const {venueCategory}=require('../src/streaming/places');
 const {area}=require('../src/streaming/area.js');
 const {validAccess,isVerified,radiusAllowed}=require('../src/streaming/access.js');
 const env = process.env;
@@ -57,7 +59,7 @@ async function handle(req,res) {
  const reply=(status,data={})=>{res.statusCode=status;res.end(JSON.stringify(data))};
  const url=new URL(req.url,origin);
  const get=k=>url.searchParams.get(k);
- if(url.pathname==='/events'&&req.method==='POST'){
+ if((url.pathname==='/events'||url.pathname==='/venues')&&req.method==='POST'){
   const user=await member(req);
   if(!user)return reply(401);
   const access=await accountAccess(req);
@@ -70,6 +72,13 @@ async function handle(req,res) {
   const origin=region.length===3?area(region[0],region[1],Number(region[2])):null;
   if(header!==undefined?!origin:!validCity(get('city')))return reply(400);
   if(origin&&!radiusAllowed(access,origin.km))return reply(403,{code:'premium_required'});
+  if(url.pathname==='/venues'){
+   const category=get('category');
+   if(!venueCategory(category))return reply(400);
+   if(env.WAVIA_GOOGLE_PLACES_ENABLED!=='1'||!env.GOOGLE_PLACES_SERVER_KEY)return reply(503,{code:'places_disabled'});
+   try{return reply(200,await discoverPlaces({city:get('city'),origin,category},env.GOOGLE_PLACES_SERVER_KEY))}
+   catch{return reply(502,{code:'places_unavailable'})}
+  }
   return reply(200,await discover(get('city'),origin,env));
  }
  if (url.pathname==='/start' && req.method==='POST') {

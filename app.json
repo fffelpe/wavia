@@ -49,7 +49,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O WAVIA usa sua localização apenas quando você busca eventos próximos no Radar.",
+          "locationWhenInUsePermission": "O WAVIA usa a localização somente ao buscar locais ou eventos no Radar ou ao ativar a região aproximada de Amizades ou Namoro.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
