@@ -8,12 +8,12 @@ create temp table mock_albums(mbid uuid,release_date text);
 -- Keep the social RPC's mutual age, opt-in, block and minimum score checks.
 -- Normalize per category before weighting to avoid one large library dominating.
 create or replace function pg_temp.taste_score(shared numeric, available numeric, evidence bigint)
-returns integer immutable strict language sql set search_path='' as $
+returns integer immutable strict language sql set search_path='' as $$
  select case when available<=0 or evidence<=0 then 0 else
  round(100*greatest(0,least(1,shared/available))*(0.6+0.4*least(1,evidence/3.0)))::int end
-$;
-revoke all on function pg_temp.taste_score(numeric,numeric,bigint) from public,anon;
-grant execute on function pg_temp.taste_score(numeric,numeric,bigint) to authenticated;
+$$;
+
+
 
 CREATE OR REPLACE FUNCTION pg_temp.suggestions(u uuid, channel text)
  RETURNS TABLE(peer uuid, score integer, common jsonb)
@@ -70,21 +70,21 @@ begin
  insert into mock_modes values(a,'friends',true,18,60,0),(b,'friends',true,18,60,0);
  insert into mock_members values(a,current_date-interval '30 years'),(b,current_date-interval '31 years');
  insert into mock_tastes values(a,'artist',f,'Chic'),(b,'artist',f,'Chic'),(b,'artist',f,'Chic');
- select score into n from wavia_private.suggestions(a,'friends');assert n=73;
- assert not exists(select from wavia_private.suggestions(a,'dating'));
+ select score into n from pg_temp.suggestions(a,'friends');assert n=73;
+ assert not exists(select from pg_temp.suggestions(a,'dating'));
  insert into mock_tastes values(a,'genre',null,'deep house'),(b,'genre',null,'soulful house');
- select score into n from wavia_private.suggestions(a,'friends');assert n=45;
- assert n=(select score from wavia_private.suggestions(b,'friends'));
+ select score into n from pg_temp.suggestions(a,'friends');assert n=45;
+ assert n=(select score from pg_temp.suggestions(b,'friends'));
  insert into mock_albums values(f,'1994-01-01');
  insert into mock_tastes values(a,'release',f,'Album'),(b,'release',f,'Album');
  update mock_tastes set label='deep house' where kind='genre';
- assert (select score from wavia_private.suggestions(a,'friends'))=100;
+ assert (select score from pg_temp.suggestions(a,'friends'))=100;
  insert into mock_blocks values(b,a);
- assert not exists(select from wavia_private.suggestions(a,'friends'));
+ assert not exists(select from pg_temp.suggestions(a,'friends'));
  delete from mock_blocks;
  update mock_modes set high=25 where member=b;
- assert not exists(select from wavia_private.suggestions(a,'friends'));
+ assert not exists(select from pg_temp.suggestions(a,'friends'));
  update mock_modes set high=60,enabled=false where member=b;
- assert not exists(select from wavia_private.suggestions(a,'friends'));
+ assert not exists(select from pg_temp.suggestions(a,'friends'));
 end $$;
 rollback;

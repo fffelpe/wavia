@@ -64,3 +64,87 @@ test('gateway binds one-time collection to authenticated user and ticket',async(
   assert.equal((await call(path,'POST',ticket)).statusCode,410);
  }finally{global.fetch=original}
 });
+
+const {identify}=require('../src/streaming/import.js');
+const song={title:'Road to Nowhere',artist:'Delano Smith'};
+const hit={id:'r',title:song.title,'artist-credit':[{name:song.artist}]};
+test('YouTube ignores live streams, unrelated channels and malformed rows without erasing versions',async()=>{
+ const item=(id,title,channelTitle,liveBroadcastContent)=>({id,snippet:{categoryId:'10',title,channelTitle,liveBroadcastContent}});
+ const {tracks}=await readLibrary('youtube','token',null,async()=>ok({items:[
+  item('1','Road to Nowhere (Official Audio)','Delano Smith - Topic'),
+  item('2','Delano Smith — Road to Nowhere (Original Mix) [HD]','Label'),
+  item('3','A - B','Label','live'),item('4',null),item('5','B','Unknown'),
+  item('6','A - B','Label','upcoming'),item('7','Part I - Part II','A - Topic')
+ ]}));
+ assert.deepEqual(tracks,[{...song,id:'1'},{...song,title:'Road to Nowhere (Original Mix)',id:'2'},{title:'Part I - Part II',artist:'A',id:'7'}]);
+});
+test('no conflicting album, missing credit or ambiguous recording is accepted',()=>{
+ assert.equal(resolveRecording({...song,album:'Other'},[{...hit,releases:[{title:'First'}]}]),null);
+ assert.equal(resolveRecording(song,[{...hit,'artist-credit':[null]}]),null);
+ const duo={...hit,'artist-credit':[{name:'A',joinphrase:' feat. '},{name:'B'}]};
+ assert.equal(resolveRecording({...song,artist:'A feat. B'},[duo]),duo);
+});
+test('automatic pass covers 200 rows, shares equivalent queries and keeps credits private',async()=>{
+ const rows=Array.from({length:199},(_,i)=>({...song,title:'Song '+i,id:i,provider:'youtube'}));
+ rows.push({...rows[0],id:199});
+ let calls=0,progress=0;
+ const result=await identify(rows,{signal:new AbortController().signal,progress:()=>progress++,lookup:async body=>{
+  assert.deepEqual(Object.keys(body).sort(),['artist','kind','q']);
+  calls++;
+  return ok({items:[{...hit,title:body.q,releases:[{title:'Album'},{title:'Album'}],tags:[{name:'Deep House',count:2},{name:'my party',count:9}]}]});
+ }});
+ assert.equal(result.length,200);assert.equal(calls,199);assert.equal(progress,198);
+ assert.equal(result[199].album,'Album');assert.deepEqual(result[199].genres,['deep house']);
+ assert.ok(result.every(r=>r.state==='matched'));assert.equal(rows[0].mbid,undefined);
+});
+test('partial outage preserves matches, retries only pending rows and stops on expired sessions',async()=>{
+ const opts={signal:new AbortController().signal,progress:()=>{},pause:async()=>{}};
+ let calls=0;
+ const rows=await identify([song,{...song,title:'B'},{...song,title:'C'}],{...opts,lookup:async()=>{
+  calls++;
+  return calls===1?ok({items:[hit]}):new Response(null,{status:401});
+ }});
+ assert.equal(calls,2);assert.deepEqual(rows.map(t=>t.state),['matched','failed','failed']);
+ const queried=[];
+ const result=await identify(rows,{...opts,lookup:async({q})=>{
+  queried.push(q);
+  return queried.length===1?new Response(null,{status:429}):ok({items:[]});
+ }});
+ assert.deepEqual(queried,['B','B','C']);assert.equal(result[0].mbid,'r');assert.equal(result[1].state,'unmatched');
+});
+test('cancellation suppresses results and future lookups',async()=>{
+ const controller=new AbortController();
+ let calls=0;
+ const result=await identify([song,{...song,title:'B'}],{signal:controller.signal,progress:()=>assert.fail(),lookup:async()=>{
+  calls++;controller.abort();return ok({items:[hit]});
+ }});
+ assert.equal(result,undefined);assert.equal(calls,1);
+});
+
+test('MusicBrainz function scopes searches and cache by artist, preserving manual search',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const {stripTypeScriptTypes}=require('node:module');
+ const source=fs.readFileSync('supabase/functions/musicbrainz/index.ts','utf8').replace(/^import .*$/m,'');
+ const cache=new Map(),queries=[];
+ let handler;
+ const db={
+  from(){return {select(){return this},eq(k,v){this.id=v;return this},gt(){return this},
+   maybeSingle(){return {data:cache.has(this.id)?{response:cache.get(this.id)}:null}}}},
+  rpc(name,args){if(name==='mb_store')cache.set(args.k,args.items);return {data:true}}
+ };
+ vm.runInNewContext(stripTypeScriptTypes(source),{
+  Deno:{env:{get:()=>''},serve:fn=>{handler=fn}},createClient:()=>db,Response,URL,URLSearchParams,AbortSignal,console,
+  fetch:async url=>{queries.push(url.searchParams.get('query'));return ok({recordings:[hit]})}
+ });
+ async function run(body){
+  return handler(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({kind:'recording',...body})}));
+ }
+ assert.equal((await run({q:'X',artist:'A'})).status,200);
+ assert.equal((await (await run({q:'X',artist:'a'})).json()).cache,'hit');
+ await run({q:'X',artist:'B'});
+ await run({q:'XX'});
+ assert.equal((await run({q:'X',artist:' '})).status,400);
+ assert.equal(queries.length,3);
+ assert.match(queries[0],/recording:"X" AND .*artistname:"A"/);
+ assert.equal(queries[2],'recording:"XX"');
+});

@@ -8,8 +8,10 @@ Deno.serve(async req=>{
  const body=await req.json().catch(()=>null)
  const kind=body?.kind
  const q=typeof body?.q==='string'?body.q.normalize('NFC').trim().replace(/\s+/gu,' '):''
- if(!['artist','release','recording'].includes(kind)||q.length<2||q.length>100||!/[\p{L}\p{N}]/u.test(q))return reply({error:'Busca inválida'},400)
- const k='v1:'+kind+':'+q.toLowerCase()
+ const artist=kind==='recording'&&typeof body?.artist==='string'?body.artist.normalize('NFC').trim().replace(/\s+/gu,' '):''
+ if(body?.artist!==undefined&&(!artist||artist.length>100||!/[\p{L}\p{N}]/u.test(artist)))return reply({error:'Artista inválido'},400)
+ if(!['artist','release','recording'].includes(kind)||q.length<(artist?1:2)||q.length>100||!/[\p{L}\p{N}]/u.test(q))return reply({error:'Busca inválida'},400)
+ const k=artist?'v2:recording:'+JSON.stringify([q.toLowerCase(),artist.toLowerCase()]):'v1:'+kind+':'+q.toLowerCase()
  try{
  for(let attempt=0;attempt<3;attempt++){
  for(let i=0;i<5;i++){
@@ -23,7 +25,9 @@ Deno.serve(async req=>{
  await new Promise(r=>setTimeout(r,450))
  }
  const url=new URL('https://musicbrainz.org/ws/2/'+kind)
- url.search=new URLSearchParams({query:kind+':'+JSON.stringify(q),fmt:'json',limit:'10'}).toString()
+ const phrase=JSON.stringify(artist)
+ const query=kind+':'+JSON.stringify(q)+(artist?' AND (artist:'+phrase+' OR artistname:'+phrase+' OR creditname:'+phrase+')':'')
+ url.search=new URLSearchParams({query,fmt:'json',limit:artist?'25':'10'}).toString()
  const res=await fetch(url,{headers:{'User-Agent':'WAVIA/1.0 ( https://github.com/fffelpe )','Accept':'application/json'},signal:AbortSignal.timeout(10000)})
  if([503,429].includes(res.status)&&attempt<2){
  const delay=Number(res.headers.get('retry-after')||0)
