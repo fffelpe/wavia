@@ -1,3 +1,4 @@
+import {validAccess,isPremium,isVerified,radiusAllowed} from '../streaming/access';
 import * as Location from 'expo-location';
 import RadarEventMap from './RadarEventMap';
 import {locateDevice,venuePins,pinRegion,directionsLink} from '../streaming/geo-engine';
@@ -8,7 +9,7 @@ import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import {identify} from '../streaming/import';
 import 'react-native-url-polyfill/auto';
-import {createElement as h, useEffect, useState, useRef} from 'react';
+import {createElement as h, useEffect, useState, useRef, useCallback} from 'react';
 import {useWindowDimensions, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -57,6 +58,8 @@ function errorText(e){
  if(/Invalid login/i.test(msg))return 'E-mail ou senha inválidos.';
  if(/confirm/i.test(msg))return 'Confirme o e-mail antes de entrar.';
  if(/rate limit/i.test(msg))return 'Aguarde alguns minutos antes de repetir.';
+ if(/age verification required/i.test(msg))return 'Verificação de idade necessária.';
+ if(/premium required/i.test(msg))return 'Este recurso exige WAVIA Premium.';
  if(/unavailable/i.test(msg))return 'Esta conversa não está disponível.';
  return e?.local||'Não foi possível concluir. Confira os dados e a conexão.';
 }
@@ -96,7 +99,7 @@ function Auth({recovery,finish}){
  !!status&&txt(status,16,gold),btn(busy?'Aguarde…':({login:'Entrar',cadastro:'Criar conta',recuperar:'Enviar link',nova:'Salvar nova senha'})[tab],submit,true,busy),
  tab!=='nova'&&box(row,...Object.entries({login:'Entrar',cadastro:'Criar conta',recuperar:'Esqueci minha senha'}).filter(([k])=>k!==tab).map(([k,v])=>btn(v,()=>{S('');P('');T(k)},false,busy))),
  tab==='nova'&&btn('Cancelar e sair',async()=>{await db.auth.signOut({scope:'local'});finish()}),
- txt('A data de nascimento é privada. A comunidade começa ativa. Amizades, Namoro e Radar são opcionais. O Radar aceita cidade, CEP ou localização do dispositivo mediante autorização.',14,muted));
+ txt('A data de nascimento é privada. A confirmação de idade é necessária antes de acessar o WAVIA. A comunidade começa ativa. Amizades, Namoro e Radar são opcionais. O Radar aceita cidade, CEP ou localização do dispositivo mediante autorização.',14,muted));
 }
 function Photo({uri,change}){
  const [err,setErr]=useState('');
@@ -253,9 +256,10 @@ function Celebration({match,open,close}){
  txt(match.display_name+' • '+match.score+'% de sintonia',22,gold,true),
  txt(match.common.join(' · ')),btn('Conversar',()=>open(match),true),btn('Continuar',close));
 }
-function Mode({me,ch,update,refresh,open}){
+function Mode({me,ch,update,refresh,open,access}){
+ const advanced=ch!=='dating'||isPremium(access);
  const current=me.modes[ch]||{enabled:false,low:18,high:110,min_score:0,bio:'',photo:''};
- const [p,set]=useState(current),[editing,E]=useState(!current.enabled),[cards,C]=useState([]),[match,M]=useState(null),[reason,R]=useState(''),[msg,S]=useState(''),[busy,B]=useState(false);
+ const [p,set]=useState({...current,min_score:advanced?current.min_score:0}),[editing,E]=useState(!current.enabled),[cards,C]=useState([]),[match,M]=useState(null),[reason,R]=useState(''),[msg,S]=useState(''),[busy,B]=useState(false);
  const edit=k=>v=>set(old=>({...old,[k]:v}));
  useEffect(()=>{let active=true;if(current.enabled&&!editing)rpc('discover',{mode:ch}).then(a=>{if(active)C(a)}).catch(e=>{if(active)S(errorText(e))});return()=>{active=false}},[ch,editing,current.enabled,refresh]);
  const card=cards[0];
@@ -272,9 +276,9 @@ function Mode({me,ch,update,refresh,open}){
  txt('Somente nesta modalidade serão exibidos seu nome, idade, foto e bio deste modo e gostos em comum. A outra modalidade permanece independente.',15,muted),
  h(Photo,{uri:p.photo,change:edit('photo')}),field('Bio para '+modes[ch],p.bio,edit('bio'),{maxLength:400,multiline:true}),
  field('Idade mínima',p.low,edit('low'),{keyboardType:'number-pad'}),field('Idade máxima',p.high,edit('high'),{keyboardType:'number-pad'}),
- field('Sintonia mínima (%)',p.min_score,edit('min_score'),{keyboardType:'number-pad'}),
- btn(current.enabled?'Salvar preferências':'Ativar '+modes[ch],async()=>{if(+p.low<18||+p.high>120||+p.low>+p.high||+p.min_score<0||+p.min_score>100)return S('Revise as idades e o percentual.');
- if(await update('mode',{...p,enabled:true,mode:ch}))E(false)},true),
+ advanced?field('Sintonia mínima (%)',p.min_score,edit('min_score'),{keyboardType:'number-pad'}):txt('Filtro de sintonia no Namoro • WAVIA Premium',14,gold),
+ btn(current.enabled?'Salvar preferências':'Ativar '+modes[ch],async()=>{if(+p.low<18||+p.high>120||+p.low>+p.high||(advanced&&(+p.min_score<0||+p.min_score>100)))return S('Revise as idades e o percentual.');
+ if(await update('mode',{...p,min_score:advanced?p.min_score:0,enabled:true,mode:ch}))E(false)},true),
  current.enabled&&btn('Desativar e pausar conversas',async()=>{if(await update('mode',{...current,enabled:false,mode:ch})){C([]);M(null)}}),!!msg&&txt(msg,15,gold));
  if(match)return h(Celebration,{match,open,close:()=>M(null)});
  return box({gap:14},btn('Configurar '+modes[ch],()=>E(true)),!!msg&&txt(msg,15,gold),
@@ -318,7 +322,7 @@ function Chat({user,pair,open,update}){
  btn(confirm==='undo'?'Confirmar desfazer':'Desfazer Match',()=>moderate('undo')),btn(confirm==='block'?'Confirmar bloqueio':'Bloquear',()=>moderate('block')),
  field('Descreva o ocorrido',reason,R,{maxLength:500}),btn(confirm==='report'?'Confirmar denúncia':'Denunciar e bloquear',()=>moderate('report'),false,!reason.trim()));
 }
-function Radar({me}){
+function Radar({me,access}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
  const [shown,Show]=useState(10);
  const [mode,Mode]=useState('city'),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
@@ -326,7 +330,7 @@ function Radar({me}){
  useEffect(()=>()=>request.cancel(),[request]);
  function reset(){Rows([]);Msg('');Place('');Q('');Show(10)}
  const near=mode!=='city';
- const valid=mode==='gps'||(mode==='cep'?/^\d{5}-?\d{3}$/.test(cep):city.trim().length>=2);
+ const valid=(mode==='gps'||(mode==='cep'?/^\d{5}-?\d{3}$/.test(cep):city.trim().length>=2))&&(!near||radiusAllowed(access,km));
  async function search(){
   if(busy||!valid)return;
   const controller=request.start();
@@ -350,6 +354,7 @@ function Radar({me}){
     if(area)headers['X-Radar-Area']=[area.origin.lat,area.origin.lon,km].join(',');
     const path=area?'/events':'/events?city='+encodeURIComponent(city.trim());
     const res=await fetch(origin+path,{method:'POST',headers,signal});
+    if(res.status===403)throw Error('access');
     if(!res.ok)throw Error();
     const data=await res.json();
     if(!Array.isArray(data.events)||!Array.isArray(data.sources))throw Error();
@@ -376,7 +381,7 @@ function Radar({me}){
  box(row,...[['city','Por cidade'],['cep','Por CEP'],['gps','Minha localização']].map(([v,title])=>btn(title,()=>{Mode(v);Cep('');reset()},mode===v,busy))),
  near?box({gap:10},txt(mode==='gps'?'Ao buscar, o WAVIA pede acesso à localização apenas durante o uso. O aparelho arredonda as coordenadas antes de consultar o WAVIA e a Ticketmaster. Não rastreamos sua posição nem a mostramos no mapa.':'Ao buscar, a BrasilAPI recebe o CEP. O WAVIA e a Ticketmaster usam uma região aproximada. Você pode usar o CEP de um ponto de referência. Sem GPS.',14,muted),
  mode==='cep'&&field('CEP de referência',cep,v=>{Cep(v);reset()},{maxLength:9,keyboardType:'number-pad',editable:!busy}),
- box(row,...radii.map(n=>btn(n+' km',()=>{Km(n);reset()},n===km,busy)))):
+ box(row,...radii.map(n=>btn(n+' km'+(n>10&&!isPremium(access)?' • Premium':''),()=>{Km(n);reset()},n===km,busy||!radiusAllowed(access,n))))):
  box({gap:8},txt('A busca usa a cidade informada, sem GPS.',14,muted),
  field('Cidade no Brasil',city,v=>{City(v);reset()},{maxLength:70,editable:!busy,onSubmitEditing:search})),
  btn('Buscar shows',search,true,busy||!valid),
@@ -405,7 +410,7 @@ function Community({me}){
 }
 
 async function logout(){await db.auth.signOut({scope:'local'})}
-function Privacy({me,update}){
+function DeleteAccount(){
  const [pass,P]=useState(''),[confirm,C]=useState(''),[error,E]=useState(''),[busy,B]=useState(false);
  async function remove(){
  B(true);
@@ -416,17 +421,61 @@ function Privacy({me,update}){
  await logout();
  }catch{E('Não foi possível excluir. Confira a senha e tente de novo.')}finally{B(false)}
  }
+ return box({gap:10},label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
+ field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),
+ !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR'));
+}
+function Privacy({me,update}){
  return box({gap:14},label('Privacidade'),
  txt('Comunidade • recomendações musicais. Seu perfil pessoal não aparece automaticamente nas sugestões de pessoas.'),
  btn(me.settings.community?'Desativar Comunidade':'Ativar Comunidade',()=>update('settings',{community:!me.settings.community})),
  ...Object.entries(modes).map(([key,v])=>box(pad,txt(v+(me.modes[key]?.enabled?' • ativo':' • desativado')),me.modes[key]?.enabled&&btn('Pausar '+v,()=>update('mode',{...me.modes[key],enabled:false})))),
  btn(me.settings.radar?'Desativar Radar':'Ativar Radar',()=>update('settings',{radar:!me.settings.radar})),txt('Busque por cidade ou CEP, ou autorize a localização somente ao buscar no Radar.',15,muted),
  label('Bloqueios'),...me.blocked.map(b=>h(View,{key:b.peer},btn('Desbloquear '+b.display_name,()=>update('unblock',{target:b.peer})))),
- btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
- field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),
- !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR'));
+ btn('Sair da conta',logout),h(DeleteAccount));
 }
-function Home({user}){
+function PlanScreen({access,refresh}){
+ const premium=isPremium(access);
+ return box({gap:14},label('Planos WAVIA'),
+ box(pad,label(premium?'Seu plano: Premium':'Seu plano: Free'),txt('Comunidade, biblioteca musical, amizades e controles de segurança e privacidade disponíveis sem pagamento.',15,muted)),
+ box(pad,label('Premium'),txt('Radar com raio de 25 e 50 km e filtro avançado de sintonia no Namoro. Benefícios sem anúncios e outras funções serão liberados futuramente.',15,muted),
+ txt('Assinaturas ainda não disponíveis. Não há cobrança nesta versão.',15,gold)),
+ btn('Atualizar meu plano',refresh,true));
+}
+function accessRequest(){
+ let revision=0,active=false;
+ return {activate(){active=true},stop(){active=false;revision++},start(){return ++revision},current(n){return active&&revision===n}};
+}
+function AccessGate({user}){
+ const [access,A]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
+ const [requestState]=useState(accessRequest);
+ const load=useCallback(async (request=false)=>{
+  const n=requestState.start(); if(request)B(true);
+  try{
+   const value=check(await db.rpc(request?'wavia_request_age_verification':'wavia_access_status'));
+   if(!validAccess(value))throw Error('access');
+   if(requestState.current(n)){A(value);E('')}
+  }catch{if(requestState.current(n)){A(null);E('Não foi possível confirmar o acesso. Tente novamente.')}}
+  finally{if(requestState.current(n))B(false)}
+ },[requestState]);
+ useEffect(()=>{
+  requestState.activate();Promise.resolve().then(()=>load());
+  const listener=AppState.addEventListener('change',state=>{if(state==='active')load()});
+  const timer=setInterval(()=>{if(AppState.currentState==='active')load()},30000);
+  return()=>{requestState.stop();clearInterval(timer);listener.remove()};
+ },[load,requestState]);
+ if(isVerified(access))return h(Home,{user,access,refreshAccess:()=>load()});
+ const status=access?.age_status;
+ return h(Page,null,h(Logo),box(pad,label('Confirme que você tem 18 anos ou mais'),txt('A data informada no cadastro não substitui a verificação. Ela é necessária para acessar a rede social e não pode ser comprada.',15,muted),
+ status==='pending'?txt('Sua solicitação está pendente. O serviço externo de verificação ainda não está habilitado nesta versão.',15,gold):
+ ['rejected','revoked'].includes(status)?txt('Não foi possível confirmar sua idade. A conta permanece restrita até revisão.',15,gold):
+ status==='expired'?txt('Sua verificação expirou. Solicite uma nova.',15,gold):null,
+ !!error&&txt(error,15,gold),
+ ['unrequested','expired'].includes(status)&&btn('Solicitar verificação',()=>load(true),true,busy),
+ btn('Atualizar situação',()=>load(),false,busy),btn('Sair',logout)),
+ h(DeleteAccount));
+}
+function Home({user,access,refreshAccess}){
  const library=useLibraryImport(user);
  const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
  const [lock]=useState(createLock),seen=useRef(null);
@@ -466,15 +515,15 @@ function Home({user}){
  },[]);
  function open(p){A(p);T('chat')}
  const ready=!!me?.profile;
- const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
+ const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',plans:'Planos',privacy:'Privacidade'};
  return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
  watch&&!!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
  !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
- tab==='radar'&&me.settings.radar?h(Radar,{me}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
- tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
- box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch,me,ch,open,update,refresh})));
+ tab==='radar'&&me.settings.radar?h(Radar,{key:isPremium(access)?'premium':'free',me,access}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
+ tab==='plans'?h(PlanScreen,{access,refresh:refreshAccess}):tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
+ box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch+':'+(isPremium(access)?'premium':'free'),me,ch,open,update,refresh,access})));
 }
 export default function Wavia(){
  const [user,U]=useState(null),[recover,R]=useState(false),[error,E]=useState('');
@@ -497,6 +546,6 @@ export default function Wavia(){
  return()=>{listen.remove();app.remove();subscription.unsubscribe();db.auth.stopAutoRefresh()};
  },[]);
  return h(SafeAreaProvider,null,!user&&!!error&&txt(error,15,'#662699'),
- user&&!recover?h(Home,{user,key:user}):h(Auth,{key:recover?'reset':'auth',recovery:recover,finish:()=>R(false)}));
+ user&&!recover?h(AccessGate,{user,key:user}):h(Auth,{key:recover?'reset':'auth',recovery:recover,finish:()=>R(false)}));
 }
 
