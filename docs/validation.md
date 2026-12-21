@@ -6,7 +6,7 @@ Use um projeto de testes com o esquema original, as funções do WAVIA e contas 
 - No aplicativo, configure EXPO_PUBLIC_STAGE=staging, EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_KEY. A chave deve ser pública. Configure EXPO_PUBLIC_STREAM_ORIGIN para o servidor de testes.
 - No servidor, configure STAGE=staging, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e STREAM_ORIGIN. Ative apenas os provedores com credenciais de teste. Não reutilize o servidor de produção.
 - A busca de eventos locais usa a função social existente. TICKETMASTER_API_KEY é opcional e exclusiva do servidor. O limite por usuário é de 12 buscas por minuto por processo. Os resultados externos ficam em memória por cidade por até cinco minutos.
-- Verifique o retorno da autenticação em uma instalação nativa. A sessão de streaming é temporária e a busca automática consulta até dez títulos. A conferência termina antes de o usuário confirmar favoritos.
+- Verifique o retorno da autenticação em uma instalação nativa. A sessão de streaming é temporária e a busca automática considera até 200 itens. Verifique a continuidade entre abas, a repetição de consultas pendentes e o descarte ao sair da conta.
 
 ## Afinidade candidata
 Aplique a migração 20261221133000 somente após validar a estrutura do projeto de testes. Execute tests/affinity.sql em uma transação única. O teste usa dados sintéticos e termina com rollback.

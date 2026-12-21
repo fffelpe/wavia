@@ -4,14 +4,26 @@ const endpoints = {
   apple: 'https://api.music.apple.com/v1/me/library/songs',
   deezer: 'https://api.deezer.com/user/me/tracks'
 };
+function youtubeTrack(item) {
+  const s = item?.snippet;
+  if (s?.categoryId !== '10' || typeof s.title !== 'string' ||
+      ['live','upcoming'].includes(s.liveBroadcastContent)) return;
+  const clean = text => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const title = clean(s.title);
+  const topic = typeof s.channelTitle === 'string' && clean(s.channelTitle).match(/^(.+?)\s+-\s+Topic$/i);
+  const pair = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  // Topic channels already name the artist. A dash may be part of the song.
+  const artist = topic ? topic[1] : pair?.[1];
+  if (!artist) return;
+  const prefixMatches = pair && pair[1].toLowerCase() === artist.toLowerCase();
+  const song = (prefixMatches ? pair[2] : title)
+    .replace(/(?:\s*[(\[](?:(?:official\s+)?(?:music video|video|audio|lyric video|lyrics)|(?:vídeo|clipe|áudio) oficial|hd|4k)[)\]])+$/iu, '')
+    .trim();
+  if (!song || !/[\p{L}\p{N}]/u.test(song)) return;
+  return {id:item.id, title:song, artist};
+}
 function normalize(provider, item) {
-  if (provider === 'youtube') {
-    const s = item.snippet;
-    if (s?.categoryId !== '10' || s.liveBroadcastContent === 'upcoming') return;
-    const parts = s.title.split(/\s+[-–—]\s+/);
-    const artist = parts.length > 1 ? parts.shift() : s.channelTitle?.replace(/ - Topic$/, '');
-    return { id:item.id, title:parts.join(' - ').replace(/\s*[(\[]official (music )?(video|audio)[)\]]$/i,''), artist };
-  }
+  if (provider === 'youtube') return youtubeTrack(item);
   if (provider === 'apple') {
     const a = item.attributes;
     if (a) return {id:item.id,title:a.name,artist:a.artistName,album:a.albumName};
@@ -36,6 +48,7 @@ async function readLibrary(provider, token, developer, request = fetch) {
     if (provider === 'apple') headers['Music-User-Token'] = token;
     if (provider === 'youtube') {
       url.searchParams.set('part','snippet');
+      url.searchParams.set('fields','nextPageToken,items(id,snippet(title,channelTitle,categoryId,liveBroadcastContent))');
       url.searchParams.set('myRating','like');
       url.searchParams.set('maxResults','50');
       if (cursor) url.searchParams.set('pageToken',cursor);
@@ -48,7 +61,7 @@ async function readLibrary(provider, token, developer, request = fetch) {
     const data = await response.json();
     const rows = data.items ?? data.data;
     if (data.error || !Array.isArray(rows)) throw Error('provider data');
-    for (const item of rows) {
+    for (const item of rows.slice(0,50)) {
       const track = item && normalize(provider,item);
       if (track?.id && track.title && track.artist) seen.set(track.id,track);
     }

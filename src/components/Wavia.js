@@ -1,7 +1,7 @@
 import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
 import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
-import {resolveRecording} from '../streaming/resolve';
+import {identify} from '../streaming/import';
 import 'react-native-url-polyfill/auto';
 import {createElement as h, useEffect, useState, useRef} from 'react';
 import {useWindowDimensions, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
@@ -122,24 +122,53 @@ function createLock(){
  let busy=false;
  return {enter(){if(busy)return false;busy=true;return true},leave(){busy=false}};
 }
-function Streams({me,update}){
+function useLibraryImport(user){
  const [tracks,setTracks]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const [active]=useState(requestSlot);
- const [visible,limit]=useState(10);
- const [filter,Filter]=useState('');
- const filtered=tracks.filter(t=>[t.title,t.artist,t.album].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
  useEffect(()=>()=>active.cancel(),[active]);
+ function clear(){
+  active.cancel();setBusy(false);setTracks([]);setStatus('');
+ }
+ async function token(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session || session.user.id!==user)throw Error('session');
+  return session.access_token;
+ }
+ async function checkRows(rows,signal){
+  setTracks(rows);
+  setStatus('Identificando faixas no MusicBrainz…');
+  const result=await identify(rows,{
+   signal,
+   lookup:async body=>{
+    const access=await token();
+    if(signal.aborted)throw Error('cancelled');
+    return fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal,
+     headers:{apikey:anon,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(body)});
+   },
+   progress:(next,count,total)=>{
+    setTracks(next);
+    setStatus('MusicBrainz · '+count+' de '+total+' consultas');
+   }
+  });
+  if(signal.aborted)return;
+  setTracks(result);
+  const matched=result.filter(t=>t.state==='matched').length;
+  const failed=result.filter(t=>t.state==='failed').length;
+  setStatus(result.length?matched+' de '+result.length+' identificadas.'+(failed?' Pendentes por falha na consulta: '+failed+'.':''):'Nenhuma faixa elegível nesta leitura.');
+ }
  async function connect(provider){
   if(busy)return;
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   if(!origin?.startsWith('https://'))return setStatus('Conexão ainda indisponível nesta versão.');
-  const controller=active.start();
-  const signal=controller.signal;
-  setBusy(true);limit(10);Filter('');setTracks([]);setStatus('Aguardando autorização…');
+  const {signal}=active.start();
+  setBusy(true);
   try{
-   const {data:{session}}=await db.auth.getSession();
+   if(!provider)return await checkRows(tracks,signal);
+   setTracks([]);setStatus('Aguardando autorização…');
    async function post(path,extra={}){
-    const res=await fetch(origin+path,{method:'POST',signal,headers:{Authorization:'Bearer '+session.access_token,...extra}});
+    const access=await token();
+    if(signal.aborted)throw Error('cancelled');
+    const res=await fetch(origin+path,{method:'POST',signal,headers:{Authorization:'Bearer '+access,...extra}});
     if(!res.ok)throw Error();
     return res.json();
    }
@@ -151,53 +180,44 @@ function Streams({me,update}){
    setStatus('Lendo sua biblioteca…');
    const data=await post('/collect?state='+start.state,{'X-Ticket':start.ticket});
    if(signal.aborted)return;
-   const rows=data.tracks.map(t=>({...t,provider}));
-   setTracks(rows);
-   const batch=rows.filter(t=>t.title.length>=2&&t.title.length<=100).slice(0,10);
-   let checked=0,matched=0;
-   for(const [i,t] of batch.entries()){
-    if(signal.aborted)return;
-    setStatus('Conferindo no MusicBrainz '+(i+1)+' de '+batch.length);
-
-    try{
-     const r=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal,headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind:'recording',q:t.title})});
-     if(r.ok){
-      const hit=resolveRecording(t,(await r.json()).items);checked++;if(hit)matched++;
-      if(hit&&!signal.aborted){
-       const credit=hit['artist-credit']?.map(c=>c.artist?.name||c.name).filter(Boolean).join(', ');
-       const releases=[...new Set((hit.releases||[]).map(a=>a.title).filter(Boolean))];
-       setTracks(prev=>prev.map(x=>x.id===t.id?{...x,mbid:hit.id,artist:credit||x.artist,album:x.album||(releases.length===1?releases[0]:undefined)}:x));
-      }
-     }
-    }catch{if(signal.aborted)return}
-   }
-   if(signal.aborted)return;
-   setStatus(rows.length+' faixas'+(data.limited?' nas primeiras quatro páginas':'')+'. '+checked+' consultas concluídas, '+matched+' identificadas. '+(checked<batch.length?'Algumas consultas falharam. ':'')+'Confira antes de favoritar.');
-  }catch{if(!signal.aborted)setStatus('Não foi possível conectar. Verifique a autorização e tente novamente.')}
+   await checkRows(data.tracks.slice(0,200).map(t=>({...t,provider})),signal);
+  }catch{if(!signal.aborted)setStatus('Não foi possível concluir. Verifique a autorização e tente novamente.')}
   finally{if(!signal.aborted)setBusy(false)}
  }
+ return {tracks,status,busy,connect,clear};
+}
+function Streams({me,update,library={}}){
+ const {tracks=[],status,busy,connect,clear}=library;
+ const [visible,limit]=useState(10);
+ const [filter,Filter]=useState('');
+ const filtered=tracks.filter(t=>[t.title,t.artist,t.album,...(t.genres||[])].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
+ function reset(){limit(10);Filter('')}
  return box({gap:10},label('Conectar música'),
- txt('Lemos até 200 itens por conexão. No YouTube, apenas curtidas da categoria Música. Consultamos até 10 títulos no MusicBrainz. A sintonia considera seus favoritos e gêneros.',14,muted),
- ...Object.entries({youtube:'YouTube',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>connect(id),false,busy)),
+ txt('Lemos até 200 itens. No YouTube, apenas vídeos curtidos da categoria Música. Ao conectar, consultamos títulos e artistas no MusicBrainz. Você pode mudar de aba durante a busca. Só os favoritos que escolher entram no perfil.',14,muted),
+ ...Object.entries({youtube:'YouTube · Curtidas',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>{reset();connect(id)},false,busy)),
  !!status&&txt(status,14,gold),
- (busy||tracks.length>0)&&btn('Limpar sessão',()=>{active.cancel();setBusy(false);setTracks([]);setStatus('')}),
- tracks.length>0&&field('Filtrar faixas, artistas e álbuns',filter,v=>{Filter(v);limit(10)}),
+ !busy&&tracks.some(t=>t.state==='failed')&&btn('Repetir consultas pendentes',()=>connect()),
+ (busy||tracks.length>0)&&btn('Limpar sessão',()=>{reset();clear()}),
+ tracks.length>0&&field('Filtrar por faixa, artista, álbum ou gênero',filter,v=>{Filter(v);limit(10)}),
  ...filtered.slice(0,visible).map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
+ !!t.genres?.length&&txt(t.genres.join(' · '),14,muted),
+ !t.mbid&&txt(t.state==='unmatched'?'Sem identificação segura':t.state==='failed'?'Consulta pendente':'Aguardando consulta',13,muted),
  t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))),
  filtered.length>visible&&btn('Mostrar mais 10 faixas',()=>limit(n=>n+10)));
 }
-function Music({me,update}){
+function Music({me,update,library}){
  const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false);
  async function search(){
  if(busy||q.trim().length<2)return;
  B(true);I([]);M('Buscando…');
  try{
- const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+anon,'Content-Type':'application/json'},body:JSON.stringify({kind,q})});
+ const {data:{session}}=await db.auth.getSession();
+ const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,q})});
  if(!res.ok)throw Error();const data=await res.json();I(data.items);M(data.items.length?'':'Nada encontrado.');
  }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
  }
  const toggle=(kind,mbid,on)=>update('favorite',{kind,mbid,on});
- return box({gap:12},label('Sua biblioteca'),h(Streams,{me,update}),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
+ return box({gap:12},label('Sua biblioteca'),h(Streams,{me,update,library}),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
  field('Nome ou título',q,x=>{Q(x);I([])},{maxLength:100,editable:!busy,onSubmitEditing:search}),
  btn('Buscar no MusicBrainz',search,true,busy||q.trim().length<2),!!msg&&txt(msg,15,gold),
  ...items.map(item=>{
@@ -363,6 +383,7 @@ function Privacy({me,update}){
  !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR'));
 }
 function Home({user}){
+ const library=useLibraryImport(user);
  const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
  const [lock]=useState(createLock),seen=useRef(null);
  const [adaptive,adapt]=useState(false);
@@ -407,7 +428,7 @@ function Home({user}){
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
  !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
- tab==='radar'&&me.settings.radar?h(Radar,{me}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update}):
+ tab==='radar'&&me.settings.radar?h(Radar,{me}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
  tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
  box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch,me,ch,open,update,refresh})));
 }
