@@ -1,3 +1,6 @@
+import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
+import {useWindowDimensions} from 'react-native';
+import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import {resolveRecording} from '../streaming/resolve';
 import 'react-native-url-polyfill/auto';
@@ -9,8 +12,10 @@ import * as Picker from 'expo-image-picker';
 import {manipulateAsync, SaveFormat} from 'expo-image-manipulator';
 import {createClient} from '@supabase/supabase-js';
 
-const url='https://kbysbzsikykaqcbzocsy.supabase.co';
-const anon='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieXNienNpa3lrYXFjYnpvY3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxODkwMTcsImV4cCI6MjExMjc2NTAxN30.BrOh55-szBGr0nGd-p4TQAHXaqav4Pm128dxb4XS-xY'; // public anon, RLS enforced
+const url=process.env.EXPO_PUBLIC_SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co';
+const anon=process.env.EXPO_PUBLIC_SUPABASE_KEY||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieXNienNpa3lrYXFjYnpvY3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxODkwMTcsImV4cCI6MjExMjc2NTAxN30.BrOh55-szBGr0nGd-p4TQAHXaqav4Pm128dxb4XS-xY'; // public anon, RLS enforced
+if(Boolean(process.env.EXPO_PUBLIC_SUPABASE_URL)!==Boolean(process.env.EXPO_PUBLIC_SUPABASE_KEY))throw Error('Configure URL e chave pública do Supabase juntas.');
+if(process.env.EXPO_PUBLIC_STAGE==='staging'&&(!process.env.EXPO_PUBLIC_SUPABASE_URL||new URL(url).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use um projeto Supabase separado nos testes.');
 const db=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
 const redirect='wavia://auth';
 const pink=['#c51b79','#8328d5','#245acb'];
@@ -18,12 +23,12 @@ const muted='#d4c8ee', gold='#ffd165';
 const row={flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8};
 const pad={gap:12,padding:16,borderRadius:22,backgroundColor:'#392755'};
 const box=(style,...children)=>h(View,{style},...children);
-const txt=(value,size=16,color='white',bold=false)=>h(Text,{style:{fontSize:size,color,fontWeight:bold?'700':'400'}},value);
+const txt=(value,size=16,color='white',bold=false)=>h(Text,{style:{fontSize:size,flexShrink:1,color,fontWeight:bold?'700':'400'}},value);
 const label=t=>txt(t,21,'white',true);
 function btn(title,onPress,active=false,disabled=false){
- return h(Pressable,{key:title,onPress,disabled,accessibilityRole:'button',accessibilityState:{disabled},style:{opacity:disabled?.5:1,flexGrow:1}},
+ return h(Pressable,{key:title,onPress,disabled,accessibilityRole:'button',accessibilityState:{disabled,selected:active},accessibilityLabel:title,style:{flexShrink:1,maxWidth:'100%',opacity:disabled?.5:1,flexGrow:1}},
  h(LinearGradient,{colors:active?pink:['#4a3767','#422c61'],start:{x:0,y:0},end:{x:1,y:1},
- style:{minHeight:46,padding:12,borderRadius:26,alignItems:'center',justifyContent:'center'}},txt(title,15,'white',true)));
+ style:{minHeight:48,padding:12,borderRadius:26,alignItems:'center',justifyContent:'center'}},txt(title,15,'white',true)));
 }
 function field(title,value,onChangeText,options={}){
  return box({gap:5},txt(title,14,muted),h(TextInput,{accessibilityLabel:title,value:String(value??''),onChangeText,autoCapitalize:'none',autoCorrect:false,
@@ -34,10 +39,12 @@ function Logo(){
  box({...row,height:70},...[28,50,70,50,28].map((height,i)=>h(View,{key:i,style:{width:10,height,borderRadius:8,backgroundColor:['#ff3095','#c635ff','#8945ff','#429aff','#00d9ff'][i]}}))),
  txt('WAVIA',46,'white',true),txt('Find your frequency.',23,gold,true),txt('Sua música é o primeiro match.',16,muted));
 }
-function Page({children}){
- return h(LinearGradient,{colors:['#1a0a36','#280d4f','#151030'],style:{flex:1}},h(SafeAreaView,{style:{flex:1}},
+function Page({children,genres=[]}){
+ const {width,fontScale}=useWindowDimensions();
+ const spacing=layout(width,fontScale);
+ return h(LinearGradient,{colors:palette(genres),style:{flex:1}},h(SafeAreaView,{style:{flex:1}},
  h(KeyboardAvoidingView,{behavior:Platform.OS==='ios'?'padding':undefined,style:{flex:1}},
- h(ScrollView,{keyboardShouldPersistTaps:'handled',contentContainerStyle:{width:'100%',maxWidth:670,alignSelf:'center',gap:15,padding:18,paddingBottom:80}},children))));
+ h(ScrollView,{keyboardShouldPersistTaps:'handled',contentContainerStyle:{width:'100%',...spacing,alignSelf:'center',paddingBottom:80}},children))));
 }
 function check(r){if(r.error)throw r.error;return r.data}
 async function rpc(op,d={}){return check(await db.rpc('wavia',{op,d}))}
@@ -104,13 +111,16 @@ function Photo({uri,change}){
 }
 function Cover({id}){
  const [failed,F]=useState(false);
- return failed?txt('♫',27,gold):h(Image,{source:{uri:'https://coverartarchive.org/release/'+id+'/front-250'},accessibilityLabel:'Capa do álbum',onError:()=>F(true),style:{height:64,width:64,borderRadius:10}});
+ return failed?txt('♫',27,gold):h(CachedImage,{cachePolicy:'memory-disk',transition:150,source:{uri:'https://coverartarchive.org/release/'+id+'/front-250'},accessibilityLabel:'Capa do álbum',onError:()=>F(true),style:{height:64,width:64,borderRadius:10}});
 }
 const kinds={artist:'Artistas',release:'Álbuns',recording:'Faixas'};
 const modes={friends:'Amizades',dating:'Namoro'};
 function Streams({me,update}){
  const [tracks,setTracks]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const active=useRef(null);
+ const [visible,limit]=useState(10);
+ const [filter,Filter]=useState('');
+ const filtered=tracks.filter(t=>[t.title,t.artist,t.album].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
  useEffect(()=>()=>active.current?.abort(),[]);
  async function connect(provider){
   if(busy)return;
@@ -118,7 +128,7 @@ function Streams({me,update}){
   if(!origin?.startsWith('https://'))return setStatus('Conexão ainda indisponível nesta versão.');
   const controller=new AbortController();active.current=controller;
   const signal=controller.signal;
-  setBusy(true);setTracks([]);setStatus('Aguardando autorização…');
+  setBusy(true);limit(10);Filter('');setTracks([]);setStatus('Aguardando autorização…');
   try{
    const {data:{session}}=await db.auth.getSession();
    async function post(path,extra={}){
@@ -136,30 +146,38 @@ function Streams({me,update}){
    if(signal.aborted)return;
    const rows=data.tracks.map(t=>({...t,provider}));
    setTracks(rows);
-   const batch=rows.slice(0,10);
+   const batch=rows.filter(t=>t.title.length>=2&&t.title.length<=100).slice(0,10);
+   let checked=0,matched=0;
    for(const [i,t] of batch.entries()){
     if(signal.aborted)return;
     setStatus('Conferindo no MusicBrainz '+(i+1)+' de '+batch.length);
-    if(t.title.length<2||t.title.length>100)continue;
+
     try{
      const r=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal,headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind:'recording',q:t.title})});
      if(r.ok){
-      const hit=resolveRecording(t,(await r.json()).items);
-      if(hit&&!signal.aborted)setTracks(prev=>prev.map(x=>x.id===t.id?{...x,mbid:hit.id}:x));
+      const hit=resolveRecording(t,(await r.json()).items);checked++;if(hit)matched++;
+      if(hit&&!signal.aborted){
+       const credit=hit['artist-credit']?.map(c=>c.artist?.name||c.name).filter(Boolean).join(', ');
+       const releases=[...new Set((hit.releases||[]).map(a=>a.title).filter(Boolean))];
+       setTracks(prev=>prev.map(x=>x.id===t.id?{...x,mbid:hit.id,artist:credit||x.artist,album:x.album||(releases.length===1?releases[0]:undefined)}:x));
+      }
      }
     }catch{if(signal.aborted)return}
    }
-   setStatus(rows.length+' faixas'+(data.limited?' nas primeiras quatro páginas':'')+'. '+batch.length+' consultadas. Confira antes de favoritar.');
+   if(signal.aborted)return;
+   setStatus(rows.length+' faixas'+(data.limited?' nas primeiras quatro páginas':'')+'. '+checked+' consultas concluídas, '+matched+' identificadas. '+(checked<batch.length?'Algumas consultas falharam. ':'')+'Confira antes de favoritar.');
   }catch{if(!signal.aborted)setStatus('Não foi possível conectar. Verifique a autorização e tente novamente.')}
   finally{if(!signal.aborted)setBusy(false)}
  }
  return box({gap:10},label('Conectar música'),
- txt('Lemos até 200 itens por conexão. No YouTube, apenas curtidas da categoria Música. Consultamos até 10 títulos no MusicBrainz. Só os favoritos entram na sintonia.',14,muted),
+ txt('Lemos até 200 itens por conexão. No YouTube, apenas curtidas da categoria Música. Consultamos até 10 títulos no MusicBrainz. A sintonia considera seus favoritos e gêneros.',14,muted),
  ...Object.entries({youtube:'YouTube',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>connect(id),false,busy)),
  !!status&&txt(status,14,gold),
  (busy||tracks.length>0)&&btn('Limpar sessão',()=>{active.current?.abort();setBusy(false);setTracks([]);setStatus('')}),
- ...tracks.map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
- t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))));
+ tracks.length>0&&field('Filtrar faixas, artistas e álbuns',filter,v=>{Filter(v);limit(10)}),
+ ...filtered.slice(0,visible).map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
+ t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))),
+ filtered.length>visible&&btn('Mostrar mais 10 faixas',()=>limit(n=>n+10)));
 }
 function Music({me,update}){
  const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false);
@@ -233,7 +251,7 @@ function Mode({me,ch,update,refresh,open}){
  box(row,btn('Passar',()=>vote('vote'),false,busy),btn('Curtir',()=>vote('vote',true),true,busy)),
  btn('Bloquear',()=>vote('block'),false,busy),field('Motivo da denúncia',reason,R,{maxLength:500}),btn('Denunciar e bloquear',()=>vote('report'),false,busy||!reason.trim())):
  box(pad,txt('Nenhuma nova sugestão por enquanto. Adicione artistas e gêneros ou ajuste os filtros.'),btn('Rever perfis ignorados',async()=>{if(await update('reset',{mode:ch}))C(await rpc('discover',{mode:ch}).catch(()=>[]))})),
- txt('A sintonia considera os gostos compartilhados em relação ao total dos dois perfis. Artistas têm peso 4, faixas 3, álbuns 2 e gêneros 1.',14,muted));
+ txt('A sintonia considera os gostos compartilhados em relação ao total dos dois perfis. Com poucos interesses em comum a estimativa é mais conservadora.',14,muted));
 }
 function Chat({user,pair,open,update}){
  const [list,L]=useState([]),[messages,M]=useState([]),[draft,D]=useState(''),[error,E]=useState(''),[reason,R]=useState(''),[busy,B]=useState(false),[confirm,F]=useState('');
@@ -242,6 +260,7 @@ function Chat({user,pair,open,update}){
  useEffect(()=>{
  let live=true;
  async function load(){
+ if(AppState.currentState==='background')return;
  try{const rows=await rpc(pid?'history':'pairs',pid?{pair:pid}:{});if(live){if(pid)merge(rows);else L(rows);E('')}}
  catch(e){if(live){E(errorText(e));M([]);L([])}}
  }
@@ -266,6 +285,44 @@ function Chat({user,pair,open,update}){
  txt('Desfazer uma conexão apaga a conversa para ambos. Bloquear encerra todas as conexões com a pessoa.',14,muted),
  btn(confirm==='undo'?'Confirmar desfazer':'Desfazer Match',()=>moderate('undo')),btn(confirm==='block'?'Confirmar bloqueio':'Bloquear',()=>moderate('block')),
  field('Descreva o ocorrido',reason,R,{maxLength:500}),btn(confirm==='report'?'Confirmar denúncia':'Denunciar e bloquear',()=>moderate('report'),false,!reason.trim()));
+}
+function Radar({me}){
+ const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
+ const request=useRef(null);
+ useEffect(()=>()=>request.current?.abort(),[]);
+ async function search(){
+  if(busy||city.trim().length<2)return;
+  const controller=new AbortController();request.current=controller;
+  Busy(true);Msg('Buscando eventos…');Rows([]);
+  const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
+  try{
+   const local=rpc('events');
+   const external=async()=>{
+    if(!origin?.startsWith('https://'))throw Error();
+    const {data:{session}}=await db.auth.getSession();
+    const res=await fetch(origin+'/events?city='+encodeURIComponent(city.trim()),{method:'POST',headers:{Authorization:'Bearer '+session.access_token},signal:controller.signal});
+    if(!res.ok)throw Error();
+    return (await res.json()).events;
+   };
+   const [a,b]=await Promise.allSettled([local,external()]);
+   if(controller.signal.aborted)return;
+   const found=eventList([...(a.value||[]),...(b.value||[])],city.trim(),'',me.favorites,me.profile.genres||[]);
+   Rows(found);
+   Msg((found.length?found.length+' evento(s).':'Nenhum evento encontrado.')+(a.status==='rejected'?' Comunidade indisponível.':'')+(b.status==='rejected'?' Ticketmaster indisponível.':''));
+  }finally{if(!controller.signal.aborted)Busy(false)}
+ }
+ const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
+ const filtered=eventList(results,city.trim(),query,me.favorites,me.profile.genres||[]);
+ return box({gap:14},label('Radar de shows'),txt('Busque por cidade sem usar GPS. Quando disponível, a Ticketmaster recebe a cidade pesquisada.',14,muted),
+ field('Cidade no Brasil',city,v=>{City(v);Rows([]);Msg('')},{maxLength:70,editable:!busy,onSubmitEditing:search}),
+ btn('Buscar shows',search,true,busy||city.trim().length<2),!!message&&txt(message,14,gold),
+ results.length>0&&field('Filtrar por artista, estilo ou evento',query,Q),
+ results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
+ ...filtered.map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
+ txt(e.dateOnly?e.starts_at.slice(0,10).split('-').reverse().join('/'):new Date(e.starts_at).toLocaleString('pt-BR')),
+ !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
+ btn(String(e.id).startsWith('tm-')?'Ver na Ticketmaster':'Ver evento',()=>show(e.source_url),true),
+ !!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))));
 }
 function Community({me}){
  const [events,E]=useState([]),[msg,S]=useState('Carregando…');
@@ -292,7 +349,7 @@ function Privacy({me,update}){
  txt('Comunidade • recomendações musicais. Seu perfil pessoal não aparece automaticamente nas sugestões de pessoas.'),
  btn(me.settings.community?'Desativar Comunidade':'Ativar Comunidade',()=>update('settings',{community:!me.settings.community})),
  ...Object.entries(modes).map(([key,v])=>box(pad,txt(v+(me.modes[key]?.enabled?' • ativo':' • desativado')),me.modes[key]?.enabled&&btn('Pausar '+v,()=>update('mode',{...me.modes[key],enabled:false})))),
- txt('Radar desativado. Esta versão não solicita acesso à localização.',15,muted),
+ btn(me.settings.radar?'Desativar Radar':'Ativar Radar',()=>update('settings',{radar:!me.settings.radar})),txt('Cidade informada manualmente. Sem GPS.',15,muted),
  label('Bloqueios'),...me.blocked.map(b=>h(View,{key:b.peer},btn('Desbloquear '+b.display_name,()=>update('unblock',{target:b.peer})))),
  btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
  field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),
@@ -301,6 +358,7 @@ function Privacy({me,update}){
 function Home({user}){
  const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
  const lock=useRef(false),seen=useRef(null);
+ const [adaptive,adapt]=useState(false);
  const [newPair,notify]=useState(null);
  const watch=!!(me?.modes?.friends?.enabled||me?.modes?.dating?.enabled);
  useEffect(()=>{
@@ -332,14 +390,14 @@ function Home({user}){
  useEffect(()=>{update()},[]);
  function open(p){A(p);T('chat')}
  const ready=!!me?.profile;
- const nav={community:'Comunidade',music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
- return h(Page,{key:tab},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
+ const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
+ return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
  !!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
  !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
- tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update}):
- tab==='privacy'?h(Privacy,{me,update}):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
+ tab==='radar'&&me.settings.radar?h(Radar,{me}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update}):
+ tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
  box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch,me,ch,open,update,refresh})));
 }
 export default function Wavia(){

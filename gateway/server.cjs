@@ -2,6 +2,7 @@
 const http = require('node:http');
 const { randomBytes, createHash } = require('node:crypto');
 const { readLibrary } = require('./providers.cjs');
+const {concerts}=require('./concerts.cjs');
 const env = process.env;
 const origin = env.STREAM_ORIGIN;
 const callback = origin + '/callback';
@@ -13,11 +14,13 @@ const providers = {
 };
 const random = () => randomBytes(32).toString('base64url');
 const sessions = new Map();
+const radarRequests=new Map();
+setInterval(()=>{radarRequests.clear()},60000).unref();
 setInterval(()=>{for (const [id,s] of sessions) if (s.expires<Date.now()) sessions.delete(id)},15000).unref();
 async function member(req) {
  const bearer = req.headers.authorization;
  if (!bearer?.startsWith('Bearer ')) return;
- const response = await fetch('https://kbysbzsikykaqcbzocsy.supabase.co/auth/v1/user',{
+ const response = await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/auth/v1/user',{
   headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},signal:AbortSignal.timeout(6000)
  });
  if(response.ok) return (await response.json()).id;
@@ -42,6 +45,15 @@ async function handle(req,res) {
  const reply=(status,data={})=>{res.statusCode=status;res.end(JSON.stringify(data))};
  const url=new URL(req.url,origin);
  const get=k=>url.searchParams.get(k);
+ if(url.pathname==='/events'&&req.method==='POST'){
+  if(!env.TICKETMASTER_API_KEY)return reply(503);
+  const user=await member(req);
+  if(!user)return reply(401);
+  const count=radarRequests.get(user)||0;
+  if(count>=12)return reply(429);
+  radarRequests.set(user,count+1);
+  return reply(200,{events:await concerts(get('city'),env.TICKETMASTER_API_KEY)});
+ }
  if (url.pathname==='/start' && req.method==='POST') {
   const provider=get('provider');
   if (!Object.hasOwn(providers,provider)) return reply(400);
@@ -100,6 +112,7 @@ async function handle(req,res) {
  return reply(404);
 }
 if(require.main===module){
+ if(env.STAGE==='staging'&&(!env.SUPABASE_URL||new URL(env.SUPABASE_URL).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use a separate Supabase project for staging');
  if(!origin || new URL(origin).origin!==origin || !origin.startsWith('https://') || !env.SUPABASE_PUBLISHABLE_KEY) throw Error('Configure HTTPS origin and Supabase key');
  http.createServer((req,res)=>handle(req,res).catch(()=>{res.statusCode=502;res.end('{}')})).listen(Number(env.PORT||8787),'127.0.0.1');
 }

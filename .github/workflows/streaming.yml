@@ -1,7 +1,7 @@
 name: WAVIA • Validação do aplicativo
 on:
   push:
-    branches: [main, codex/wavia-streaming-03]
+    branches: [main, codex/wavia-streaming-03, codex/wavia-mobile-validation]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,8 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --no-audit --no-fund
+      - run: node --check gateway/server.cjs
       - run: npm test
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npx expo lint
       - run: npx expo export --platform android --platform ios --max-workers 2
