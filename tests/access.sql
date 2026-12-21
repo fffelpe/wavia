@@ -24,6 +24,7 @@ create policy read_own_conversations on public.wavia_messages for select to auth
 \ir ../supabase/migrations/20261221133000_weighted_music_preferences.sql
 \ir ../supabase/migrations/20261221212811_wavia_access_and_entitlements.sql
 \ir ../supabase/migrations/20261221220807_wavia_private_region_matching.sql
+\ir ../supabase/migrations/20261221222007_wavia_explainable_recommendations.sql
 insert into wavia_private.registration values
  ('00000000-0000-0000-0000-000000000001',current_date-interval '30 years',true),
  ('00000000-0000-0000-0000-000000000002',current_date-interval '31 years',true),
@@ -142,4 +143,31 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $$ begin assert public.wavia_update_region('dating',false)->>'enabled'='false';end $$;
 reset role;
+-- Related style alone produces a conservative suggestion only for eligible verified adults.
+do $$ declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); album1 uuid:=gen_random_uuid(); album2 uuid:=gen_random_uuid(); n int; labels jsonb;
+begin
+ insert into wavia_private.registration(id,birthday) values(a,current_date-interval '25 years'),(b,current_date-interval '26 years'),(c,current_date-interval '27 years'),(d,current_date-interval '28 years');
+ insert into wavia_private.members values(a,current_date-interval '25 years'),(b,current_date-interval '26 years'),(c,current_date-interval '27 years'),(d,current_date-interval '28 years');
+ insert into wavia_private.modes values(a,'friends',true,18,70,0),(b,'friends',true,18,70,0),(c,'friends',true,18,70,0),(d,'friends',true,18,70,0);
+ insert into wavia_private.age_verifications(member,status,verified_at,valid_until,provider,provider_reference)
+ select x,'verified',now(),now()+interval '1 year','fixture',x::text from unnest(array[a,b,d]) x;
+ insert into wavia_private.tastes values(a,'genre',null,'Deep House'),(b,'genre',null,'Soulful House'),(c,'genre',null,'House');
+ insert into public.albums values(album1,'1994-01-01'),(album2,'1998-01-01');
+ insert into wavia_private.tastes values(a,'release',album1,'Album A'),(d,'release',album2,'Album D');
+ select score,common into n,labels from wavia_private.suggestions(a,'friends') where peer=b;
+ assert n between 1 and 18;
+ assert labels ? 'Estilo relacionado: House';
+ assert not exists(select from wavia_private.suggestions(a,'friends') where peer in(c,d));
+ assert n=(select score from wavia_private.suggestions(b,'friends') where peer=a);
+ update wavia_private.modes set min_score=20 where member=b;
+ assert not exists(select from wavia_private.suggestions(a,'friends') where peer=b);
+ update wavia_private.modes set min_score=0 where member=b;
+ update wavia_private.tastes set label='DÉEP  HOUSE' where member=b and kind='genre';
+ assert (select score from wavia_private.suggestions(a,'friends') where peer=b)>18;
+ insert into wavia_private.blocks values(b,a);
+ assert not exists(select from wavia_private.suggestions(a,'friends') where peer=b);
+ delete from wavia_private.blocks where actor=b and target=a;
+ insert into wavia_private.match_regions(member,mode,enabled,lat_cell,lon_cell,valid_until) values(a,'friends',true,-95,-187,now()+interval '1 day');
+ assert not exists(select from wavia_private.suggestions(a,'friends') where peer=b);
+end $$;
 rollback;

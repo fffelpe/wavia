@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#110c20">
+<meta name="description" content="WAVIA — ambiente privado de demonstração com dados fictícios.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WAVIA — Find your frequency.</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="engine.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" aria-label="Navegação principal">
+  <button class="brand" data-tab="community" aria-label="WAVIA, início"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span>WAVIA<small>FIND YOUR FREQUENCY.</small></span></button>
+  <nav id="desktop-nav"></nav>
+  <div class="side-bottom"><span class="beta-dot"></span><div><strong>Beta privada</strong><small>Dados de demonstração</small></div></div>
+</aside>
+<div class="workspace">
+<header class="topbar"><button class="brand mobile-brand" data-tab="community" aria-label="WAVIA, início"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span>WAVIA<small>BETA PRIVADA</small></span></button><span class="desktop-title" id="section-label">Comunidade</span><div class="top-actions"><button class="quiet" data-action="guide">Roteiro de teste</button><button class="avatar top-avatar" data-tab="profile" aria-label="Meu perfil fictício">WV</button></div></header>
+<main id="main" tabindex="-1" aria-label="Conteúdo do WAVIA"></main>
+<aside id="context" class="context" aria-label="Preferências e teste"></aside>
+</div></div>
+<nav id="mobile-nav" aria-label="Navegação móvel"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="modal"><div id="modal-content"></div><button class="close-modal" data-action="close" aria-label="Fechar">×</button></dialog>
+<noscript>Ative JavaScript para testar a interface. Nenhum dado real é necessário.</noscript>
+</body></html>
