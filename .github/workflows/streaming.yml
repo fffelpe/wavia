@@ -24,3 +24,19 @@ jobs:
       - run: npm run typecheck
       - run: npx expo lint
       - run: npx expo export --platform android --platform ios --max-workers 2
+  affinity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test affinity in a disposable local PostgreSQL cluster
+        run: |
+          set -euo pipefail
+          export PATH="$(pg_config --bindir):$PATH"
+          dir="$(mktemp -d)"
+          initdb -D "$dir/data" -A trust
+          pg_ctl -D "$dir/data" -o "-k $dir -h ''" -w start
+          trap 'pg_ctl -D "$dir/data" -m fast -w stop' EXIT
+          psql -h "$dir" -d postgres -X -v ON_ERROR_STOP=1 -f tests/affinity.sql

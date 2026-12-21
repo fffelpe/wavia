@@ -8,12 +8,12 @@ create temp table mock_albums(mbid uuid,release_date text);
 -- Keep the social RPC's mutual age, opt-in, block and minimum score checks.
 -- Normalize per category before weighting to avoid one large library dominating.
 create or replace function pg_temp.taste_score(shared numeric, available numeric, evidence bigint)
-returns integer immutable strict language sql set search_path='' as $
+returns integer immutable strict language sql set search_path='' as $$
  select case when available<=0 or evidence<=0 then 0 else
  round(100*greatest(0,least(1,shared/available))*(0.6+0.4*least(1,evidence/3.0)))::int end
-$;
-revoke all on function pg_temp.taste_score(numeric,numeric,bigint) from public,anon;
-grant execute on function pg_temp.taste_score(numeric,numeric,bigint) to authenticated;
+$$;
+
+
 
 CREATE OR REPLACE FUNCTION pg_temp.suggestions(u uuid, channel text)
  RETURNS TABLE(peer uuid, score integer, common jsonb)
