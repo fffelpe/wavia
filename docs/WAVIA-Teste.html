@@ -1,0 +1,293 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>WAVIA • Modo de teste</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;--muted:#b4aec7;--line:#ffffff18;--pink:#ff80b6;--blue:#8ddff6;--accent:#e6dcff}body{margin:0;background:radial-gradient(ellipse at 45% 0,#25193e 0,transparent 54%),#0e0c17;color:#fbf9ff;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;min-height:100vh}button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:#282337;border-radius:14px;padding:11px 15px;min-height:44px;max-width:100%}button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:600;line-height:1.3;transition:background .16s,filter .16s}button:hover{filter:brightness(1.18);background-color:#413854}button:active{transform:scale(.98)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #82ddec;outline-offset:3px}button:disabled{opacity:.48;cursor:default}button svg,.icon{width:21px;height:21px;flex-shrink:0}input,select,textarea{width:100%;background:#100f1c;font-size:16px}input::placeholder,textarea::placeholder{color:#a29bb4}label{display:block;flex:1;min-width:80px;font-size:13px;color:var(--muted)}label input,label select{margin-top:7px;color:white}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,3vw,38px);line-height:1.15;letter-spacing:-1.2px}h2{font-size:22px;letter-spacing:-.6px;line-height:1.2}h3{font-size:17px}p,small,.sub{color:var(--muted)}small,.sub{font-size:13px}.eyebrow{font-size:11px;font-weight:750;letter-spacing:1.8px;text-transform:uppercase;color:#bcacf9}.row,.between{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.between{justify-content:space-between}.stack{display:flex;flex-direction:column;gap:15px}.tight{gap:6px}.grow{flex:1;min-width:0}.stretch{width:100%}.strong{background:linear-gradient(110deg,#bf2369,#833ade);border-color:#ffffff21;color:white}.light{background:#faf6ff;color:#211335;border:0}.light:hover{background:#e3d5ff}.pill,.chip{border-radius:99px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;line-height:1.2;background:#ffffff10}.chip{min-height:38px;padding:8px 14px}.chip.on{background:#e9ddff;color:#35205b}.quiet{border-color:transparent;background:none;color:var(--muted)}.warn{color:#ffa7c6}.dot{width:7px;height:7px;background:#76e6c2;border-radius:50%}.frame{max-width:1260px;margin:auto;padding:0 38px 40px}header{height:90px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:12px;font-size:25px;letter-spacing:2.4px;font-weight:900}.mark{display:flex;align-items:center;gap:4px;height:36px}.mark i{width:5px;border-radius:8px}.layout{display:grid;grid-template-columns:184px minmax(0,1fr) 288px;gap:36px;padding-top:32px;align-items:start}nav,.guide{position:sticky;top:20px}nav button{padding:15px 14px;justify-content:flex-start;width:100%;border:0;background:none;color:#b7b0c9;gap:13px;margin-bottom:5px}nav button.active{color:white;background:linear-gradient(105deg,#8b429d55,#7045ae44);box-shadow:inset 0 0 0 1px #ac75f837}nav button.active svg{color:#ff95cc}nav small{display:block;border-top:1px solid var(--line);margin-top:18px;padding:20px 10px}.panel{background:linear-gradient(135deg,#221e32,#191625);border:1px solid var(--line);border-radius:22px;padding:20px}.guide .panel{padding:19px}.guide h2{font-size:18px}.guide button.task{cursor:pointer;border:0;background:none;text-align:left;align-items:flex-start;justify-content:flex-start;padding:10px 0;gap:10px;font-size:14px;width:100%}.task:hover b{color:#f3a3cb}.task small{display:block;margin-top:4px;font-weight:400;line-height:1.42}.circle{flex-shrink:0;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#39314c;color:#e0d5ff;font-size:12px}.done .circle{background:#8ae6c5;color:#203833}.done b{color:#92e6c8}.track{height:6px;background:#ffffff17;border-radius:20px;overflow:hidden}.track i{height:100%;background:linear-gradient(90deg,#f55eac,#ad85fe,#87e4dd);display:block}main{min-width:0}main>.stack{gap:19px}.poster{position:relative;overflow:hidden;border-radius:24px;isolation:isolate;background:#462c6e;min-height:245px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:23px;gap:52px;box-shadow:inset 0 0 0 1px #ffffff17}.art{position:absolute;inset:0;width:100%;height:100%;z-index:-2}.poster:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#100d21cf,transparent 90%),linear-gradient(0deg,#110b24c9,transparent 72%);z-index:-1}.poster .pill{background:#17122bad;color:#fff;border:1px solid #ffffff39}.poster h2{font-size:clamp(25px,3vw,35px);letter-spacing:-1px}.poster p{color:#f3eafd}.poster .between{width:100%;gap:16px}.poster .light{border-radius:99px;padding:11px 19px}.show{display:flex;align-items:center;gap:14px;padding:13px;border-radius:18px}.show h3{overflow-wrap:anywhere}.cover,.avatar{width:66px;height:70px;position:relative;flex-shrink:0;border-radius:13px;overflow:hidden;isolation:isolate}.cover .art{width:160%;left:-48%}.avatar{display:grid;place-items:center;background:linear-gradient(135deg,#f69cb8,#8743d5 56%,#312567);border-radius:50%;color:white;font-size:24px;font-weight:750;width:56px;height:56px}.avatar.big{width:100px;height:100px;font-size:44px;border:4px solid #fffdff40}.hero{padding:27px;background:radial-gradient(ellipse at 85% 0,#73375a55,transparent 55%),linear-gradient(130deg,#342551,#1b192b)}.hero h2{font-size:28px}.tag{color:#93e6db}.bubble{border-radius:16px 16px 16px 4px;padding:12px 16px;max-width:85%;align-self:flex-start;background:#35304a;overflow-wrap:anywhere;white-space:pre-wrap}.mine{align-self:flex-end;border-radius:16px 16px 4px;background:#673bb0}.alert{background:#2a2945;border-radius:15px;padding:12px 15px;color:#e2d8fc}.mini{display:none}.details{border-top:1px solid var(--line);padding-top:15px}dialog{padding:0;background:#211a31;color:white;border:1px solid #ffffff2a;border-radius:24px;width:min(92%,450px);box-shadow:0 35px 120px #080412b0}dialog::backdrop{background:#06040dd9}dialog>.stack{padding:23px}.guide p{font-size:13px}#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);border-radius:14px;box-shadow:0 8px 40px #0007;padding:13px 20px;z-index:6;color:#1c1634;background:#eee3ff;font-weight:600;max-width:90vw;width:max-content;pointer-events:none}#toast:empty{display:none}#badge{background:#ffffff0a;border:1px solid var(--line);font-size:13px;color:#ded8f3}.cut{min-width:0;overflow-wrap:anywhere}.mute{color:var(--muted)}.mode{background:#161222;padding:5px;display:flex;border-radius:16px}.mode button{flex:1;border:0;background:none}.mode button.on{background:#40335b}button.square{padding:10px;border-radius:50%;width:44px;flex-shrink:0}.rank{font-size:30px;font-weight:750;color:#ff9ecf}
+@media(max-width:1050px){.frame{padding:0 24px 40px}.layout{gap:20px;grid-template-columns:160px minmax(0,1fr) 252px}.guide .panel{padding:15px}.show{gap:9px}.show h3{font-size:16px}}
+@media(max-width:910px){.layout{grid-template-columns:156px minmax(0,1fr)}.guide{display:none}.mini{display:inline-flex}.frame{max-width:790px}header{height:75px}}
+@media(max-width:680px){.frame{padding:0 16px 105px}.layout{display:block;padding-top:22px}nav{position:fixed;top:auto;bottom:0;left:0;right:0;background:#151222fa;display:flex;justify-content:space-around;border-top:1px solid #ffffff18;z-index:5;padding:7px 4px calc(7px + env(safe-area-inset-bottom))}nav button{display:flex;flex:1;flex-direction:column;gap:5px;justify-content:center;font-size:11px;padding:9px 0;margin:0;border-radius:12px}nav small{display:none}.brand{font-size:20px;gap:7px}.mark{gap:3px}.mark i{width:4px}header{height:68px}.poster{padding:18px;gap:56px}.panel{padding:16px}.show{padding:10px}.cover{width:52px;height:60px}.show p{font-size:13px}.show .sub{font-size:12px}#toast{bottom:95px}#badge{font-size:11px;padding:6px 8px}.mini{font-size:12px;padding:8px 10px}.desk{display:none}.row.nowrap{flex-wrap:nowrap}.grow input{min-width:0}h1{font-size:28px}.guide{display:none}.hero{padding:20px}.avatar.big{width:80px;height:80px}}
+@media(max-width:365px){#badge{display:none}nav button{font-size:10px}.frame{padding-left:12px;padding-right:12px}.cover{width:44px}.show{gap:7px}}
+</style></head><body><div class="frame"><header><div class="brand"><span class="mark"><i style="height:13px;background:#fa5ba2"></i><i style="height:24px;background:#e554c0"></i><i style="height:34px;background:#ae68ff"></i><i style="height:23px;background:#767dff"></i><i style="height:13px;background:#55d8ff"></i></span>WAVIA</div><div class="row"><span class="pill" id="badge"><span class="dot"></span>Teste offline</span><button class="mini" data-act="guide" id="steps">Roteiro</button></div></header><div class="layout"><nav id="nav" aria-label="Seções"></nav><main id="main"></main><aside class="guide" id="aside"></aside></div></div><dialog id="modal"></dialog><div id="toast" role="status"></div><script>
+function layout(width,fontScale=1){
+ const compact=width<380 || fontScale>1.25;
+ return {padding:compact?12:width>=768?32:18,gap:compact?12:16,maxWidth:width>=900?840:680};
+}
+function key(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function eventList(events,city,query,favorites,genres){
+ const tastes=new Set([...genres,...favorites.filter(x=>x.kind==='artist').map(x=>x.label)].map(key).filter(Boolean));
+ const seen=new Map();
+ for(const e of events){
+  if(!e?.title || !/^https:\/\//i.test(e.source_url)||!e.city||!e.starts_at)continue;
+  if(city&&key(e.city)!==key(city))continue;
+  const id=[key(e.title),key(e.city),key(e.venue),e.starts_at].join('|');
+  const prev=seen.get(id);
+  const tags=[...new Set([...(prev?.tags||[]),...(e.artists||[]),...(e.genres||[]),...(e.reasons||[])].filter(Boolean))];
+  const offers=prev?.offers||[];
+  if(!offers.some(o=>o.url===e.source_url))offers.push({name:e.provider||'Comunidade',url:e.source_url});
+  const reasons=tags.filter(t=>tastes.has(key(t)));
+  seen.set(id,{...(prev||e),tags,offers,reasons,rank:reasons.length});
+ }
+ return [...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
+  .sort((a,b)=>b.rank-a.rank||(a.distanceKm??Infinity)-(b.distanceKm??Infinity)||a.starts_at.localeCompare(b.starts_at));
+}
+function mapsLink(e){
+ return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([e.venue,e.city,'Brasil'].filter(Boolean).join(', '));
+}
+function palette(genres){
+ const g=genres.map(key);
+ if(g.some(x=>/house|techno|eletronica/.test(x)))return ['#141038','#302064','#071e3b'];
+ if(g.some(x=>/jazz|soul/.test(x)))return ['#25132b','#512138','#261621'];
+ if(g.some(x=>/rock|metal/.test(x)))return ['#17151e','#441932','#161622'];
+ return ['#1a0a36','#280d4f','#151030'];
+}
+
+// Local fixtures only. All identifiers and addresses are synthetic.
+
+const library = [
+  ['artist','Lua Nobre'],['artist','Duo Leste'],['artist','Vera Mar'],
+  ['recording','Maré Baixa'],['recording','Lado B'],['release','Depois das Três']
+].map(([kind,label],index)=>({kind,label,mbid:'demo-'+index}));
+const people = [
+  ['lia','Lia',29,'Discos de house, cafés e pistas pequenas.',['Deep house','Soul','Lua Nobre'],true],
+  ['caio','Caio',31,'Procuro companhia para descobrir shows de jazz.',['Jazz','Soul','Vera Mar'],false],
+  ['dani','Dani',27,'Garimpo vinil e faço playlists para viajar.',['Deep house','Jazz','Duo Leste'],true],
+  ['rui','Rui',35,'Do samba de domingo ao rock independente.',['Rock','Samba','Soul'],true]
+].map(([peer,display_name,age,bio,tastes,reciprocal])=>({peer,display_name,age,bio,tastes,reciprocal}));
+const providers=['Ticketmaster','Eventim','Ingresso.com'];
+function shows(now){
+  return [
+    ['Noite Submersa','Lua Nobre','Deep house','Sala Órbita','São Paulo',3.2,2,22,[0,1]],
+    ['Jazz na Estação','Vera Mar','Jazz','Estúdio Norte','São Paulo',7.8,4,19,[2]],
+    ['Frequência Solar','Duo Leste','Soul','Terraço Sul','São Paulo',14,6,17,[1]],
+    ['Roda de Domingo','Joana Luz','Samba','Quintal Azul','Osasco',19,8,16,[0]],
+    ['Guitarras da Serra','Eixo 7','Rock','Palco Oeste','Barueri',38,11,20,[2]],
+    ['Som da Baía','Lua Nobre','Deep house','Clube Coral','Rio de Janeiro',366,13,21,[1]]
+  ].flatMap(([title,artist,genre,venue,city,distanceKm,days,hour,sellers],index)=>{
+    const date=new Date(now);
+    date.setDate(date.getDate()+days);
+    date.setHours(hour,0,0,0);
+    return sellers.map(i=>({id:'e'+index+'-'+i,title,venue,city,distanceKm,artists:[artist],
+      genres:[genre],provider:providers[i],starts_at:date.toISOString(),source_url:'https://example.invalid/'+index+'/'+i}));
+  });
+}
+const copy=value=>JSON.parse(JSON.stringify(value));
+function createSandbox(now=Date.now()){
+  const rows=shows(now);
+  let me,pairs,messages,votes,seq;
+  function reset(){
+    me={profile:{display_name:'Alex',bio:'Sempre procurando novos sons.',genres:['Deep house','Soul','Jazz']},
+      settings:{community:true,radar:false,gender:''},modes:{},favorites:[library[0]],blocked:[]};
+    pairs=[];messages={};votes={friends:{},dating:{}};seq=0;
+  }
+  reset();
+  function radar(city='',km=null,query=''){
+    if(!me.settings.radar)return [];
+    const selected=km===null?rows:rows.filter(e=>e.distanceKm<=km);
+    return eventList(selected,km===null?city:'',query,me.favorites,me.profile.genres);
+  }
+  function cards(mode){
+    const cfg=me.modes[mode];
+    if(!cfg?.enabled)return [];
+    const tastes=new Set([...me.profile.genres,...me.favorites.map(f=>f.label)].map(x=>x.toLowerCase()));
+    return people.flatMap(person=>{
+      const {peer,age,bio,display_name}=person;
+      if(me.blocked.some(b=>b.peer===peer)||votes[mode][peer]||age<cfg.low||age>cfg.high)return [];
+      const common=person.tastes.filter(x=>tastes.has(x.toLowerCase()));
+      const score=Math.round(200*common.length/(tastes.size+person.tastes.length));
+      return common.length&&score>=cfg.min_score?[{peer,age,bio,display_name,score,common}]:[];
+    }).sort((a,b)=>b.score-a.score);
+  }
+  function rpc(op,d={}){
+    const {mode,target}=d;
+    const active=pairs.filter(p=>me.modes[p.mode]?.enabled);
+    const room=active.find(p=>p.id===d.pair);
+    const person=people.find(p=>p.peer===target);
+    switch(op){
+      case 'me':break;
+      case 'settings':
+        for(const k of ['community','radar'])if(typeof d[k]==='boolean')me.settings[k]=d[k];
+        break;
+      case 'mode':{
+        const low=Number(d.low),high=Number(d.high),min_score=Number(d.min_score);
+        if(!['dating','friends'].includes(mode)||![low,high,min_score].every(Number.isInteger)||
+          low<18||high>120||low>high||min_score<0||min_score>100)throw Error('preferences');
+        me.modes[mode]={mode,enabled:!!d.enabled,low,high,min_score,bio:d.bio||'',photo:''};
+        break;
+      }
+      case 'save':
+        me.profile={display_name:d.display_name,bio:d.bio,genres:[...d.genres]};
+        me.settings.gender=d.gender||'';break;
+      case 'favorite':{
+        const item=library.find(x=>x.mbid===d.mbid&&x.kind===d.kind);
+        if(!item)throw Error('unknown favorite');
+        me.favorites=me.favorites.filter(x=>x.mbid!==item.mbid);
+        if(d.on)me.favorites.push(item);
+        break;
+      }
+      case 'events':return me.settings.community?eventList(rows,'','',me.favorites,me.profile.genres).filter(x=>x.rank):[];
+      case 'discover':return cards(mode);
+      case 'vote':{
+        const card=cards(mode).find(x=>x.peer===target);
+        if(!card)throw Error('unavailable');
+        votes[mode][target]=d.like?'liked':'passed';
+        if(!d.like||!person.reciprocal)return {};
+        const id=mode+'-'+target;
+        pairs.push({...card,id,mode});
+        messages[id]=[{id:++seq,sender:target,body:'Oi! Qual música você indica para começar a semana?',sent_at:new Date().toISOString()}];
+        return {match:id};
+      }
+      case 'reset':
+        for(const [id,vote] of Object.entries(votes[mode]))if(vote==='passed')delete votes[mode][id];
+        break;
+      case 'pairs':return copy(active);
+      case 'history':
+        if(!room)throw Error('unavailable');
+        return copy(messages[room.id].filter(m=>!d.before||m.id<d.before).slice(-60));
+      case 'send':{
+        if(!room||!d.body?.trim()||d.body.length>2000)throw Error('unavailable');
+        const msg={id:++seq,sender:'demo',body:d.body.trim(),sent_at:new Date().toISOString()};
+        messages[room.id].push(msg);return copy(msg);
+      }
+      case 'block':case 'report':case 'undo':
+        if(!person)throw Error('unavailable');
+        if(op!=='undo'&&!me.blocked.some(p=>p.peer===target))me.blocked.push({peer:target,display_name:person.display_name});
+        pairs=pairs.filter(p=>{
+          if(p.peer!==target||(op==='undo'&&mode!==p.mode))return true;
+          delete messages[p.id];return false;
+        });
+        break;
+      case 'unblock':
+        me.blocked=me.blocked.filter(p=>p.peer!==target);
+        for(const v of Object.values(votes))delete v[target];
+        break;
+      default:throw Error('unsupported demo operation');
+    }
+    return copy(me);
+  }
+  return {rpc,reset,radar,library:copy(library)};
+}
+
+const s=createSandbox(), $=id=>document.getElementById(id),rpc=s.rpc;
+const paths={home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',radar:'M12 12 20 4 M13 3A9 9 0 1 0 21 11M12 7A5 5 0 1 0 17 12M12 12h.01',match:'M12 21 3.7 12.4C-1.3 6.7 6.7 0 12 6 17.3 0 25.3 6.7 20.3 12.4Z',chat:'M4 18a9 9 0 1 1 4 2L3 21Z M8 10h8M8 14h5',music:'M9 18V5L21 3V16M9 18a3 3 0 1 1-3-3h3M21 16a3 3 0 1 1-3-3h3',profile:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0',arrow:'M9 5 16 12 9 19',close:'M6 6 18 18M18 6 6 18',reset:'M4 11a8 8 0 1 1 2 7M4 4V11H11',send:'M3 4 22 12 3 20 6 12Z M6 12H21'};
+const icon=k=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const btn=(action,text,cls='',label='')=>`<button data-act="${action}" class="${cls}" ${label?'aria-label="'+esc(label)+'"':''}>${text}</button>`;
+const title=(a,b)=>`<div class="stack tight"><span class="eyebrow">${a}</span><h1>${b}</h1></div>`;
+const tag=x=>`<span class="pill">${esc(x)}</span>`;
+const sections={home:'Comunidade',radar:'Radar',match:'Match',chat:'Chat',music:'Música',profile:'Perfil'};
+const modes={dating:'Namoro',friends:'Amizades'};
+let tab='home',mode='dating',room='',km=10,near=true,city='São Paulo',query='',list=[],completed=new Set(),timer;
+const steps=[['home','Explorar a Comunidade','Abra um evento e veja onde ele acontece.'],['radar','Testar o Radar','Ative e altere o raio de distância.'],['match','Criar um match','Ative Namoro e curta Lia.'],['chat','Testar uma conversa','Envie uma mensagem fictícia.'],['music','Ajustar a biblioteca','Mude um favorito e volte à Comunidade.']];
+function guide(){
+ return `<div class="stack panel"><div class="between"><h2>Roteiro de teste</h2><b class="tag">${completed.size}/5</b></div><div class="track"><i style="width:${completed.size*20}%"></i></div><div>${steps.map(([target,name,desc],i)=>btn('go:'+target,`<span class="circle">${completed.has(i)?'✓':i+1}</span><span><b>${name}</b><small>${desc}</small></span>`,'task '+(completed.has(i)?'done':''))).join('')}</div>${completed.size===5?'<p class="tag">Você concluiu os cinco testes.</p>':''}${btn('restart',icon('reset')+'Reiniciar teste')}<p>Perfis, eventos e conversas são fictícios. A sessão é apagada ao recarregar.</p></div>`;
+}
+function progress(i){if(i!==undefined)completed.add(i);$('aside').innerHTML=guide();$('steps').textContent='Roteiro '+completed.size+'/5'}
+function toast(text){$('toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3100)}
+function popup(body){$('modal').innerHTML=`<div class="stack">${body}${btn('close','Fechar','quiet stretch')}</div>`;if(!$('modal').open)$('modal').showModal()}
+function poster(e){
+ const n=Number(e.id[1]),id='g'+n,colors=[['#181446','#ad48ca','#ff916c'],['#042847','#128ba5','#ffda89'],['#491634','#dd537e','#ffc955'],['#3c1958','#de696a','#eafa97'],['#1c143b','#5356dc','#4bced4'],['#0a3044','#228d9c','#ffd76a']][n];
+ const [a,b,c]=colors;
+ let waves='';
+ for(let i=0;i<26;i++){const y=136+i*5;waves+=`<path d="M-10 ${y} Q150 ${y-36-i} 300 ${y+10} T630 ${y-18-i*1.2}" fill="none" stroke="${i%4===0?c:'#f5daff'}" stroke-width="${1+i/35}" opacity="${.28+i*.017}"/>`}
+ return `<svg class="art" aria-hidden="true" viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><defs><linearGradient x1="0" y1="0" x2="1" y2=".8" id="${id}"><stop stop-color="${a}"/><stop offset=".72" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient><linearGradient x2="0" y2="1" id="sun${id}"><stop stop-color="${c}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="600" height="260" fill="url(#${id})"/><circle cx="425" cy="117" r="94" fill="url(#sun${id})"/>${[102,110,118,126,134,142].map(r=>`<circle cx="425" cy="117" r="${r}" fill="none" stroke="white" stroke-opacity=".18"/>`).join('')}<path d="M0 180Q80 90 250 145T600 99V265H0" fill="${a}" opacity=".65"/>${waves}</svg>`;
+}
+const date=e=>new Date(e.starts_at).toLocaleString('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const info=e=>esc(e.venue)+' · '+esc(e.city);
+function eventRow(e,i){
+ return `<article class="panel show"><div class="cover">${poster(e)}</div><div class="grow"><span class="sub tag">${date(e)}${tab==='radar'&&near?' · '+e.distanceKm.toLocaleString('pt-BR')+' km':''}</span><h3>${esc(e.title)}</h3><p>${esc(e.artists[0])} · ${esc(e.genres[0])}</p></div>${btn('event:'+i,icon('arrow'),'square','Detalhes de '+e.title)}</article>`;
+}
+function details(i){
+ const e=list[i];if(tab==='home')progress(0);
+ popup(`<span class="eyebrow">Evento fictício</span><h2>${esc(e.title)}</h2><h3>${esc(e.artists[0])} · ${date(e)}</h3><p>${info(e)}</p><div class="row">${[...e.genres,...e.reasons.filter(t=>!e.genres.includes(t))].map(tag).join('')}</div><div class="details stack"><b>Bilheterias simuladas</b>${e.offers.map(o=>btn('ticket',esc(o.name)+icon('arrow'),'between')).join('')}<small id="receipt">Nenhuma compra será feita.</small></div>`)
+}
+function home(me){
+ if(!me.settings.community)return title('Comunidade','Recomendações pausadas')+btn('toggle:community','Ativar Comunidade','strong');
+ list=rpc('events');const e=list[0];
+ return title('Comunidade','Na sua frequência')+`<p>Shows sugeridos pelos seus artistas e gêneros favoritos.</p>`+(e?`<article class="poster">${poster(e)}<span class="pill">${icon('music')} ${esc(e.genres[0])}</span><div class="between"><div class="stack tight"><b>${date(e)}</b><h2>${esc(e.title)}</h2><p>${esc(e.artists[0])} · ${esc(e.city)}</p></div>${btn('event:0','Ver evento '+icon('arrow'),'light')}</div></article><div class="between"><h2>Mais para você</h2>${btn('go:music','Meus gostos','quiet')}</div>${list.slice(1).map((e,i)=>eventRow(e,i+1)).join('')||'<p>Adicione outros favoritos para receber mais sugestões.</p>'}`:btn('go:music','Escolher gostos musicais','strong'));
+}
+function radar(me){
+ const intro=title('Radar','Shows por perto');
+ if(!me.settings.radar)return intro+`<div class="panel hero stack"><h2>O Radar está desligado</h2><p>Experimente com um ponto fictício em São Paulo. A simulação não pede GPS nem consulta bilheterias.</p>${btn('toggle:radar','Ativar Radar','strong')}</div>`;
+ list=s.radar(city,near?km:null,query);
+ return intro+`<div class="stack panel"><div class="mode">${btn('near:1','Por distância',near?'on':'')}${btn('near:0','Por cidade',near?'':'on')}</div>${near?`<p>Origem simulada em São Paulo · sem GPS</p><div class="row">${[5,10,25,50].map(n=>btn('km:'+n,n+' km','chip '+(km===n?'on':''))).join('')}</div>`:`<label>Cidade<select id="city">${['São Paulo','Osasco','Barueri','Rio de Janeiro','Recife'].map(x=>`<option ${city===x?'selected':''}>${x}</option>`).join('')}</select></label>`}<input id="filter" placeholder="Artista, gênero ou local" aria-label="Filtrar shows" value="${esc(query)}"></div><div class="between"><h2>${list.length} evento${list.length===1?'':'s'}</h2>${btn('toggle:radar','Desativar Radar','quiet')}</div>${list.map(eventRow).join('')||'<p>Nenhum show com esses filtros. Tente outra cidade ou outro estilo.</p>'}`;
+}
+function match(me){
+ const cfg=me.modes[mode],p=rpc('discover',{mode})[0];
+ const intro=title('Match','Sintonia musical')+`<div class="mode">${Object.keys(modes).map(m=>btn('mode:'+m,modes[m],m===mode?'on':'')).join('')}</div>`;
+ if(!cfg?.enabled)return intro+`<div class="stack panel hero"><span class="eyebrow">18+ · Desativado</span><h2>${modes[mode]}</h2><p>Ative apenas este modo para testar perfis fictícios. Suas conversas de amizade e namoro ficam separadas.</p>${btn('activate','Ativar '+modes[mode],'strong')}</div>`;
+ return intro+`<div class="between"><span class="tag">${modes[mode]} · ativo</span>${btn('config','Preferências')}</div>`+(p?`<div class="panel stack hero"><div class="between"><div class="avatar big">${p.display_name[0]}</div><div><div class="rank">${p.score}%</div><small>Sintonia simulada</small></div></div><h2>${p.display_name}, ${p.age}</h2><p>${p.bio}</p><div class="row">${p.common.map(tag).join('')}</div><div class="row">${btn('pass:'+p.peer,icon('close')+'Passar','grow')}${btn('like:'+p.peer,icon('match')+'Curtir','strong grow')}</div>${btn('block:'+p.peer,'Bloquear perfil','quiet warn')}</div>`:`<div class="panel stack"><h2>Fim das sugestões</h2><p>Reveja os perfis que você pulou ou ajuste os filtros.</p>${btn('retry','Rever perfis ignorados')}${btn('go:chat','Ver conversas','strong')}</div>`)+btn('pause:'+mode,'Pausar '+modes[mode],'quiet');
+}
+function config(){
+ const c=rpc('me').modes[mode];
+ popup(`<h2>Preferências de ${modes[mode]}</h2><div class="row"><label>Idade mínima<input type="number" id="low" min="18" max="120" value="${c.low}"></label><label>Idade máxima<input type="number" id="high" min="18" max="120" value="${c.high}"></label></div><label>Sintonia mínima (%)<input id="min_score" type="number" min="0" max="100" value="${c.min_score}"></label><small id="error" class="warn"></small>${btn('save','Salvar preferências','strong')}`);
+}
+function chat(){
+ const pairs=rpc('pairs'),p=pairs.find(x=>x.id===room);
+ if(!p)return title('Chat','Conversas')+(pairs.map(x=>btn('open:'+x.id,`<span class="avatar">${x.display_name[0]}</span><span class="grow">${x.display_name} · ${modes[x.mode]}</span>${icon('arrow')}`,'between')).join('')||`<div class="panel stack"><h2>Sem conversas ativas</h2><p>Para começar, ative Namoro e curta Lia. Se você já tinha uma conversa, verifique se o modo está ativo.</p>${btn('go:match','Ir para Match','strong')}</div>`);
+ return `<div class="between">${btn('go:chat','← Conversas','quiet')}${tag(modes[p.mode])}</div><h1>${p.display_name}</h1><p>Conversa simulada. Escreva somente dados fictícios.</p><div class="panel stack">${rpc('history',{pair:room}).map(m=>`<div class="bubble ${m.sender==='demo'?'mine':''}">${esc(m.body)}</div>`).join('')}<div class="row nowrap"><input class="grow" id="draft" maxlength="2000" placeholder="Sua mensagem" aria-label="Mensagem">${btn('send',icon('send'),'strong','Enviar mensagem')}</div></div><div class="row">${btn('undo','Desfazer match','quiet')}${btn('block:'+p.peer,'Bloquear','warn quiet')}</div>`;
+}
+function music(me){
+ return title('Música','Sua biblioteca')+`<p>Altere seus gostos para testar as recomendações.</p><div class="panel stack"><h3>Gêneros favoritos</h3><div class="row">${['Deep house','Jazz','Soul','Rock','Samba'].map(g=>btn('genre:'+g,(me.profile.genres.includes(g)?'✓ ':'+ ')+g,'chip '+(me.profile.genres.includes(g)?'on':''))).join('')}</div></div><h2>Artistas e discos</h2><div class="stack">${s.library.map((item,i)=>{
+ const saved=me.favorites.some(f=>f.mbid===item.mbid);
+ return `<div class="row panel show"><div class="cover">${poster({id:'e'+i})}</div><div class="grow"><small>${({artist:'Artista',recording:'Faixa',release:'Álbum'})[item.kind]}</small><h3>${esc(item.label)}</h3></div>${btn('fav:'+i,saved?'✓':'＋','square '+(saved?'strong':''),(saved?'Remover ':'Favoritar ')+item.label)}</div>`
+ }).join('')}</div>`+btn('go:home','Ver recomendações','strong');
+}
+function profile(me){
+ return title('Perfil','Privacidade')+`<div class="panel stack"><div class="row"><div class="avatar">A</div><div><h2>Alex</h2><p>Perfil fictício · 30 anos</p></div></div><div class="row">${me.profile.genres.map(tag).join('')}</div>${btn('go:music','Editar gostos musicais')}</div><div class="panel stack"><h2>Modos ativos</h2>${['community','radar','dating','friends'].map(k=>{
+ const on=modes[k]?me.modes[k]?.enabled:me.settings[k];
+ return `<div class="between"><b>${modes[k]||({community:'Comunidade',radar:'Radar'})[k]}</b>${btn(modes[k]?(on?'pause:':'mode:')+k:'toggle:'+k,on?'Desativar':'Ativar','chip '+(on?'on':''))}</div>`
+ }).join('')}</div><h2>Bloqueios</h2>${me.blocked.map(b=>btn('unblock:'+b.peer,'Desbloquear '+b.display_name)).join('')||'<p>Nenhum perfil bloqueado.</p>'}${btn('restart',icon('reset')+'Reiniciar teste')}`;
+}
+function render(top=false){
+ $('nav').innerHTML=Object.entries(sections).map(([k,v])=>btn('go:'+k,icon(k)+v,k===tab?'active':'')).join('')+'<small>Find your frequency.<br>Ambiente fictício · 18+</small>';
+ $('main').innerHTML='<div class="stack">'+({home,radar,match,chat,music,profile})[tab](rpc('me'))+'</div>';
+ progress();if(top)window.scrollTo(0,0);
+}
+function act(action){
+ const [a,b]=action.split(':'),me=rpc('me');
+ if(a==='guide')return popup(guide());
+ if(a==='ticket'){$('receipt').textContent='Teste concluído. Nenhum ingresso foi reservado.';return}
+ if(a==='save'){
+  const prefs={...me.modes[mode]};for(const k of ['low','high','min_score'])prefs[k]=$(k).value||'invalid';
+  try{rpc('mode',prefs)}catch{$('error').textContent='Confira as idades de 18 a 120 e o percentual de 0 a 100.';return}
+ }
+ if($('modal').open)$('modal').close();
+ if(a==='close')return;
+ if(a==='restart')return popup('<h2>Reiniciar teste?</h2><p>As conversas fictícias, preferências e etapas serão apagadas.</p>'+btn('clear','Sim, reiniciar','strong'));
+ if(a==='clear'){s.reset();tab='home';room='';mode='dating';km=10;city='São Paulo';near=true;query='';completed.clear();toast('Sessão reiniciada.')}
+ if(a==='go'){tab=b;room='';if(b==='match')mode='dating'}
+ if(a==='event')return details(+b);
+ if(a==='toggle')rpc('settings',{[b]:!me.settings[b]});
+ if(a==='near'){near=b==='1';query=''}
+ if(a==='km'){if(km!==+b)progress(1);km=+b}
+ if(a==='mode'){tab='match';mode=b}
+ if(a==='activate')rpc('mode',{mode,low:18,high:120,min_score:0,...me.modes[mode],enabled:true});
+ if(a==='pause')rpc('mode',{...me.modes[b],enabled:false});
+ if(a==='config')return config();
+ if(a==='retry')rpc('reset',{mode});
+ if(a==='like'||a==='pass'){
+  const p=rpc('discover',{mode})[0],result=rpc('vote',{mode,target:b,like:a==='like'});
+  if(result.match){
+   if(mode==='dating')progress(2);render();
+   return popup(`<div class="avatar big">${p.display_name[0]}</div><span class="eyebrow">${modes[mode]} · conexão simulada</span><h2>Deu match com ${p.display_name}!</h2><p>${p.score}% de sintonia. Vocês têm ${p.common.map(esc).join(', ')} em comum.</p>${btn('open:'+result.match,'Conversar','strong')}`)
+  }
+  toast(a==='pass'?'Perfil ignorado.':'Curtida sem reciprocidade. Nenhum chat foi aberto.')
+ }
+ if(a==='open'){tab='chat';room=b}
+ if(a==='send'){
+  const body=$('draft').value.trim();if(!body)return toast('Digite uma mensagem.');
+  rpc('send',{body,pair:room});progress(3);render();$('draft').focus();return;
+ }
+ if(a==='block'||a==='undo')return popup('<h2>'+(a==='block'?'Bloquear este perfil?':'Desfazer o match?')+'</h2><p>'+(a==='block'?'Isso remove todas as conversas com essa pessoa.':'Esta conversa será apagada.')+'</p>'+btn(a==='block'?'ban:'+b:'remove','Confirmar','strong'));
+ if(a==='ban'){rpc('block',{target:b});room='';toast('Perfil bloqueado. Consulte Perfil para desbloquear.')}
+ if(a==='remove'){const p=rpc('pairs').find(x=>x.id===room);rpc('undo',{target:p.peer,mode:p.mode});room=''}
+ if(a==='unblock')rpc('unblock',{target:b});
+ if(a==='genre'){const g=me.profile.genres;rpc('save',{...me.profile,genres:g.includes(b)?g.filter(x=>x!==b):[...g,b]});progress(4)}
+ if(a==='fav'){const item=s.library[+b];rpc('favorite',{...item,on:!me.favorites.some(f=>f.mbid===item.mbid)});progress(4)}
+ render(['go','open','clear','mode'].includes(a));
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)});
+document.addEventListener('input',e=>{if(e.target.id==='filter'){query=e.target.value;const pos=e.target.selectionStart;render();$('filter').focus();$('filter').setSelectionRange(pos,pos)}});
+document.addEventListener('change',e=>{if(e.target.id==='city'){city=e.target.value;render()}});
+document.addEventListener('keydown',e=>{if(e.target.id==='draft'&&e.key==='Enter'&&!e.isComposing)act('send')});
+render();
+
+</script></body></html>

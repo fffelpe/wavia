@@ -71,3 +71,34 @@ test('demo requires dev build and explicit flag, never creates a production clie
   if(enabled)assert.equal((await ctx.rpc('me')).profile.display_name,'Alex');
  }
 });
+
+test('standalone preview completes its five scenarios with mocked DOM controls and no network',()=>{
+ const html=fs.readFileSync('docs/WAVIA-Teste.html','utf8');
+ const js=html.split('<script>')[1].split('</script>')[0];
+ assert.match(html,/connect-src 'none'/);
+ const elements={};
+ const document={
+   getElementById(id){
+    return elements[id]??={innerHTML:'',showModal(){this.open=true},close(){this.open=false},focus(){}};
+   },addEventListener(){}
+ };
+ const ctx={document,window:{scrollTo(){}},setTimeout:()=>0,clearTimeout(){},fetch:()=>assert.fail()};
+ vm.runInNewContext(js,ctx);
+ function step(a,expected,id='main'){
+  ctx.act(a);
+  if(expected)assert.ok(elements[id].innerHTML.includes(expected),a);
+ }
+ step('event:0','Bilheterias','modal');step('close');
+ step('go:radar','Ativar Radar');step('toggle:radar','2 eventos');step('km:50','5 eventos');
+ step('go:match','Namoro');step('activate','Lia');step('like:lia','Deu match','modal');
+ step('open:dating-lia','Mensagem');
+ document.getElementById('draft').value='<tag>';
+ step('send','&lt;tag&gt;');step('go:music','Sua biblioteca');step('fav:1');
+ step('go:profile','Privacidade');step('mode:friends');step('activate');
+ step('like:lia','Deu match','modal');step('open:friends-lia');
+ step('block:lia');step('ban:lia','Sem conversas');step('go:profile','Desbloquear');
+ step('unblock:lia');
+ assert.equal(elements.steps.textContent,'Roteiro 5/5');
+ step('clear','Noite Submersa');
+ assert.equal(elements.steps.textContent,'Roteiro 0/5');
+});

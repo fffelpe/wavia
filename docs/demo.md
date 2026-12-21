@@ -1,5 +1,11 @@
 # Teste local do WAVIA
 
+## Prévia sem instalação
+
+Baixe [WAVIA-Teste.html](WAVIA-Teste.html) pelo botão de download do GitHub e abra o arquivo no navegador. O roteiro integrado tem cinco etapas. A prévia tem interface própria e incorpora a lógica local desta revisão. Perfis e shows são fictícios. Nenhum dado sai do navegador.
+
+## Telas do aplicativo
+
 Na raiz do projeto, instale as dependências com `npm ci` e execute `npm run demo -- --web`. Para um emulador local, execute `npm run demo` e escolha a plataforma no terminal. O modo exige desenvolvimento e EXPO_PUBLIC_WAVIA_DEMO=1. O comando limita o servidor ao computador local. Para voltar ao login normal, pare o processo e use `npm start` sem a variável.
 
 A faixa MODO DE TESTE identifica a sessão. Se aparecer o login, interrompa o teste. Use apenas dados inventados. O modo usa as telas do app com respostas locais, sem conta, GPS, fotos, servidores de música, compra ou envio de mensagens reais. O botão Reiniciar teste descarta as alterações.
