@@ -1,56 +1,77 @@
-# Welcome to your Expo app 👋
+<p align="center">
+  <img src="docs/images/wavia.svg" width="100%" alt="WAVIA — Find your frequency.">
+</p>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+<p align="center"><strong>Uma rede social musical para maiores de 18 anos.</strong><br>
+Em desenvolvimento para Android e iOS.</p>
 
-## Get started
+<p align="center">
+  <a href="#premissa">Premissa</a> ·
+  <a href="#telas">Telas</a> ·
+  <a href="#privacidade">Privacidade</a> ·
+  <a href="#desenvolvimento">Desenvolvimento</a>
+</p>
 
-1. Install dependencies
+## Premissa
 
-   ```bash
-   npm install
-   ```
+Uma faixa pode ser o começo de uma conversa. No **WAVIA**, você escolhe os artistas, álbuns e músicas que fazem parte da sua história. Essas escolhas ajudam a encontrar pessoas com gostos em comum e a descobrir shows que combinam com você.
 
-2. Start the app
+Imagine que você favoritou Chic e escolheu disco e deep house entre seus estilos preferidos. Na Comunidade, pode aparecer uma festa com esses estilos. Se ativar Amizades, você também pode conhecer alguém que curte a mesma banda e ver o que vocês têm em comum antes de iniciar uma conversa.
 
-   ```bash
-   npx expo start
-   ```
+## Telas
 
-In the output, you'll find options to open the app in a
+Prévias ilustrativas com dados simulados. Toque em uma tela para ampliar.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+| [Comunidade](docs/images/comunidade.svg) | [Biblioteca](docs/images/biblioteca.svg) | [Sintonia](docs/images/sintonia.svg) | [Radar](docs/images/radar.svg) |
+|:---:|:---:|:---:|:---:|
+| [![Eventos sugeridos por estilo](docs/images/comunidade.svg)](docs/images/comunidade.svg) | [![Busca de artistas e favoritos](docs/images/biblioteca.svg)](docs/images/biblioteca.svg) | [![Afinidade e interesses em comum](docs/images/sintonia.svg)](docs/images/sintonia.svg) | [![Conceito de busca de shows por cidade](docs/images/radar.svg)](docs/images/radar.svg) |
+| Eventos que combinam com seu gosto | Artistas, álbuns e faixas favoritos | Afinidade para amizade ou namoro | Busca por cidade em desenvolvimento |
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Privacidade
 
-## Get a fresh project
+- A Comunidade começa ativa. Amizades e Namoro são opcionais e têm preferências próprias.
+- A data de nascimento é privada. O aplicativo exige idade mínima de 18 anos.
+- O Radar está desativado na navegação principal. A versão atual não solicita acesso ao GPS.
+- O app permite bloquear e denunciar perfis. A conversa fica disponível após o interesse mútuo.
 
-When you're ready, run:
+## Música e afinidade
 
-```bash
-npm run reset-project
+A Biblioteca usa o **MusicBrainz** para identificar artistas, álbuns e gravações. A sintonia considera os favoritos em comum e o tamanho das duas bibliotecas. Um único artista compartilhado tem menos peso do que várias coincidências. O percentual descreve afinidade musical.
+
+Os conectores de **YouTube, Spotify, Apple Music e Deezer** estão em validação. A leitura acontece por sessão e depende de autorização. No YouTube, a busca considera vídeos curtidos da categoria Música. O usuário escolhe quais gravações identificadas entram nos favoritos.
+
+Consulte os [limites de leitura e requisitos de autenticação](STREAMING.md) antes de testar com contas reais.
+
+## Desenvolvimento
+
+O aplicativo usa React Native, Expo Router e Supabase. Use Node.js 24 e npm.
+
+```sh
+git clone https://github.com/fffelpe/wavia.git
+cd wavia
+npm ci
+npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Para abrir o projeto, use `npm run android`, `npm run ios` ou `npm run web`. Para testar o retorno da autorização de streaming, use uma compilação nativa com o esquema `wavia`.
 
-### Other setup steps
+### Configuração
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+| Componente | Onde configurar |
+| --- | --- |
+| Aplicativo | Copie [`.env.example`](.env.example) para `.env.local`. A URL de streaming é opcional para abrir a interface. |
+| Servidor de música | Copie [`gateway/.env.example`](gateway/.env.example) para `gateway/.env` no servidor. Siga o [guia de conexão](STREAMING.md) e execute `node --env-file=gateway/.env gateway/server.cjs` na raiz. |
+| Supabase | O [cliente atual](src/components/Wavia.js) e o [servidor](gateway/server.cjs) apontam para o projeto WAVIA. Uma instalação independente exige configurar os dois e provisionar as funções e tabelas. |
+| Autenticação | O retorno do Supabase usa `wavia://auth`. O servidor recebe o retorno OAuth em `/callback` e redireciona para `wavia://stream-done`. |
 
-## Learn more
+Mantenha as credenciais dos provedores no servidor. Variáveis com prefixo `EXPO_PUBLIC_` são visíveis no aplicativo.
 
-To learn more about developing your project with Expo, look at the following resources:
+### Verificações
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```sh
+npm test
+npm run typecheck
+npm run lint
+```
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Os testes locais usam respostas simuladas. A [validação no GitHub Actions](.github/workflows/streaming.yml) também exporta os pacotes JavaScript para Android e iOS.
