@@ -1,25 +1,34 @@
 const {venuePosition}=require('./geo-engine');
+const {key,uniqueLabels,preferences,eventAffinity,orderEvents}=require('./recommendations');
 function layout(width,fontScale=1){
  const compact=width<380 || fontScale>1.25;
  return {padding:compact?12:width>=768?32:18,gap:compact?12:16,maxWidth:width>=900?840:680};
 }
-function key(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
-function eventList(events,city,query,favorites,genres){
- const tastes=new Set([...genres,...favorites.filter(x=>x.kind==='artist').map(x=>x.label)].map(key).filter(Boolean));
+function eventList(events,city,query,favorites,genres,sort='recommended'){
+ const prefs=preferences(favorites,genres);
  const seen=new Map();
- for(const e of events){
-  if(!e?.title || !/^https:\/\//i.test(e.source_url)||!e.city||!e.starts_at)continue;
+ const arr=v=>Array.isArray(v)?v:[];
+ const safeLink=v=>typeof v==='string'&&/^https:\/\//i.test(v);
+ const finiteKm=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+ for(const e of arr(events)){
+  if(!key(e?.title)||!safeLink(e.source_url)||!key(e.city)||typeof e.starts_at!=='string'||!Number.isFinite(Date.parse(e.starts_at)))continue;
   if(city&&key(e.city)!==key(city))continue;
   const id=[key(e.title),key(e.city),key(e.venue),e.starts_at].join('|');
   const prev=seen.get(id);
-  const tags=[...new Set([...(prev?.tags||[]),...(e.artists||[]),...(e.genres||[]),...(e.reasons||[])].filter(Boolean))];
-  const offers=prev?.offers||[];
-  if(!offers.some(o=>o.url===e.source_url))offers.push({name:e.provider||'Comunidade',url:e.source_url});
-  const reasons=tags.filter(t=>tastes.has(key(t)));
-  seen.set(id,{...(prev||e),venuePosition:venuePosition(prev)||venuePosition(e),tags,offers,reasons,rank:reasons.length});
+  const artists=uniqueLabels([...arr(prev?.artists),...arr(e.artists)]);
+  const genres=uniqueLabels([...arr(prev?.genres),...arr(e.genres)]);
+  const sourceReasons=uniqueLabels([...arr(prev?.sourceReasons),...arr(e.sourceReasons??e.reasons)]);
+  const tags=uniqueLabels([...artists,...genres,...sourceReasons]);
+  const offers=[...arr(prev?.offers)];
+  for(const offer of [...arr(e.offers),{name:e.provider||'Comunidade',url:e.source_url}]){
+   if(safeLink(offer?.url)&&!offers.some(o=>o.url===offer.url))offers.push({name:offer.name||'Comunidade',url:offer.url});
+  }
+  const distanceKm=finiteKm(prev?.distanceKm)?prev.distanceKm:finiteKm(e.distanceKm)?e.distanceKm:null;
+  seen.set(id,{...(prev||e),venuePosition:venuePosition(prev)||venuePosition(e),distanceKm,artists,genres,sourceReasons,tags,offers});
  }
- return [...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
-  .sort((a,b)=>b.rank-a.rank||(a.distanceKm??Infinity)-(b.distanceKm??Infinity)||a.starts_at.localeCompare(b.starts_at));
+ const rows=[...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
+  .map(e=>({...e,...eventAffinity(e,prefs)}));
+ return orderEvents(rows,sort);
 }
 function mapsLink(e){
  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([e.venue,e.city,'Brasil'].filter(Boolean).join(', '));

@@ -369,7 +369,7 @@ function Chat({user,pair,open,update}){
 }
 function Radar({me,access}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
- const [shown,Show]=useState(10);
+ const [shown,Show]=useState(10),[sort,Sort]=useState('recommended');
  const [kind,Kind]=useState('events'),[category,Category]=useState('shows'),[venues,Venues]=useState([]);
  const [mode,Mode]=useState('city'),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
  const [request]=useState(requestSlot);
@@ -430,7 +430,7 @@ function Radar({me,access}){
   finally{clearTimeout(timer);if(!signal.aborted)Busy(false)}
  }
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
- const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[]);
+ const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort);
  const pins=venuePins(filtered);
  const localPins=venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})));
  const fallback=kind==='venues'?venueSearchLink(category,near?place:city):null;
@@ -438,7 +438,7 @@ function Radar({me,access}){
  box(row,btn('Eventos',()=>{Kind('events');reset()},kind==='events',busy),btn('Locais musicais',()=>{Kind('venues');reset()},kind==='venues',busy)),
  kind==='venues'&&box({gap:8},txt('Encontre espaços musicais. Um local não confirma que haverá um evento ou ingresso disponível.',14,muted),
  box(row,...Object.entries(venueCategories).map(([k,v])=>btn(v.label,()=>{Category(k);reset()},category===k,busy)))),
- box(row,...[['city','Por cidade'],['cep','Por CEP'],['gps','Minha localização']].map(([v,title])=>btn(title,()=>{Mode(v);Cep('');reset()},mode===v,busy))),
+ box(row,...[['city','Por cidade'],['cep','Por CEP'],['gps','Minha localização']].map(([v,title])=>btn(title,()=>{Mode(v);Cep('');if(v==='city'&&sort==='nearby')Sort('recommended');reset()},mode===v,busy))),
  near?box({gap:10},txt(mode==='gps'?'Ao buscar, o WAVIA pede acesso à localização apenas durante o uso. O aparelho arredonda as coordenadas antes de consultar o WAVIA e a fonte selecionada (bilheterias ou Google Maps). Não rastreamos sua posição nem a mostramos no mapa.':'Ao buscar, a BrasilAPI recebe o CEP. O WAVIA e a fonte selecionada usam uma região aproximada. Você pode usar o CEP de um ponto de referência. Sem GPS.',14,muted),
  mode==='cep'&&field('CEP de referência',cep,v=>{Cep(v);reset()},{maxLength:9,keyboardType:'number-pad',editable:!busy}),
  box(row,...radii.map(n=>btn(n+' km'+(n>10&&!isPremium(access)?' • Premium':''),()=>{Km(n);reset()},n===km,busy||!radiusAllowed(access,n))))):
@@ -457,6 +457,11 @@ function Radar({me,access}){
  btn('Como chegar',()=>show(placeDirections(v)))))),
  box(row,btn('Termos Google Maps',()=>show('https://maps.google.com/help/terms_maps/')),btn('Privacidade Google',()=>show('https://policies.google.com/privacy')))):
  box({gap:8},txt('Agendas oficiais',16,'white',true),box(row,...agendas(near?place:city).map(a=>btn(a.name,()=>show(a.url))))),
+ results.length>0&&box({gap:8},txt('Ordenar eventos',14,muted),
+ box(row,btn('Para você',()=>{Sort('recommended');Show(10)},sort==='recommended'),
+ btn('Em breve',()=>{Sort('upcoming');Show(10)},sort==='upcoming'),
+ near&&btn('Mais próximos',()=>{Sort('nearby');Show(10)},sort==='nearby')),
+ sort==='recommended'&&txt('Priorizamos seus artistas e gêneros favoritos, depois estilos relacionados, distância e data.',13,muted)),
  results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,v=>{Q(v);Show(10)}),
  results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
  pins.length>0&&h(RadarEventMap,{pins,region:pinRegion(pins)}),
@@ -473,7 +478,7 @@ function Community({me}){
  useEffect(()=>{let active=true;if(me.settings.community)rpc('events').then(r=>{if(active){E(r);S(r.length?'':'Nenhum show ou evento compatível publicado ainda.')}}).catch(e=>S(errorText(e)));return()=>{active=false}},[me]);
  if(!me.settings.community)return txt('Comunidade desativada. Altere essa opção em Privacidade.');
  return box({gap:12},label('Na sua frequência'),txt('Shows e eventos por bandas, artistas e estilos favoritos. Sem usar GPS.',15,muted),
- !!msg&&txt(msg),...events.map(e=>h(View,{key:e.id,style:pad},label(e.title),txt(e.city+' · '+new Date(e.starts_at).toLocaleString('pt-BR')),txt(e.reasons.join(' · '),16,gold),
+ !!msg&&txt(msg),...eventList(events,'','',me.favorites,me.profile.genres||[]).map(e=>h(View,{key:e.id,style:pad},label(e.title),txt(e.city+' · '+new Date(e.starts_at).toLocaleString('pt-BR')),e.reasons.length>0&&txt(e.reasons.join(' · '),16,gold),
  btn('Ver evento',()=>Linking.openURL(e.source_url).catch(()=>S('Não foi possível abrir o evento.')),true))));
 }
 
