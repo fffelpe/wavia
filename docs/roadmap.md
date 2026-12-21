@@ -1,6 +1,6 @@
 # WAVIA — checklist de desenvolvimento
 
-Atualização desta sprint: beta privada de interface navegável, recomendações explicáveis e revisão das integrações. Este checklist separa **código implementado**, **validação local** e **liberação real**. Uma integração preparada não é uma integração ativa.
+Atualização desta sprint: beta privada Web, beta nativa isolada 0.3.0 para 12 convidados, recomendações explicáveis e revisão das integrações. Este checklist separa **código implementado**, **validação local** e **liberação real**. Uma integração preparada não é uma integração ativa.
 
 ## 1. Base do aplicativo
 - [x] Estrutura Expo Router, React Native e cliente Supabase.
@@ -8,6 +8,7 @@ Atualização desta sprint: beta privada de interface navegável, recomendaçõe
 - [x] Preferências independentes por modalidade, tema por gênero, Radar e Dating desligados inicialmente.
 - [x] Testes de componentes com mocks, tipos e lint.
 - [x] Publicar [beta privada de interface](beta.md), com dados fictícios e roteiro de teste; validação dos fluxos principais em navegador desktop.
+- [x] Implementar interface de beta nativa isolada e roteiro de feedback para 12 convidados; validar modelos e exportar pacotes JS.
 - [ ] Testar fluxos completos com usuários e dados fictícios no ambiente separado, incluindo o aplicativo nativo e aparelhos físicos.
 - [ ] Validar acessibilidade, fontes ampliadas, conexão instável, Android/iOS físicos e catálogo de erros.
 
@@ -48,7 +49,10 @@ Atualização desta sprint: beta privada de interface navegável, recomendaçõe
 
 ## 6. Infraestrutura e lançamento
 - [x] GitHub Actions para validação do pacote e testes SQL descartáveis.
-- [x] PR #9 e #10 mesclados nas respectivas branches; ainda integrar a sprint de recomendações e a beta na main.
+- [x] Sprint de recomendações e beta Web integradas à main (PR #11).
+- [x] Preparar perfis EAS de distribuição da beta 0.3.0 ([guia](native-beta.md)).
+- [ ] Criar contas Expo, Play Console e Apple Developer; confirmar identificadores, assinar e testar pacotes em dispositivos reais.
+- [ ] Recrutar 12 adultos, manter 12 inscritos no teste fechado Android por 14 dias contínuos quando exigido, organizar TestFlight e coletar feedback.
 - [ ] Configurar gateway HTTPS e Supabase de staging; testar CI, migrações, observabilidade sem dados sensíveis e recuperação de falhas.
 - [ ] Beta restrito após verificação 18+ efetiva e validações de fontes.
 - [ ] Site joinwavia.social, política de privacidade, termos e suporte. Começar conteúdo do site próximo da meta de 75% de prontidão funcional; não estimar percentual sem teste de aceitação.
@@ -56,4 +60,4 @@ Atualização desta sprint: beta privada de interface navegável, recomendaçõe
 
 ## Próxima ação recomendada
 
-Colher feedback da beta e adaptar a interface Expo; seguir com ativação controlada de Google Maps/Places no ambiente de teste, eventos reais Ticketmaster e homologação da verificação 18+. Credenciais só em configuração privada, nunca no Git. As atividades de produção, pagamentos e publicação aguardam testes e aprovação.
+Gerar APK de demonstração e builds assinadas após abertura das contas, colher feedback de 12 convidados; seguir com ativação controlada de Google Maps/Places no ambiente de teste, eventos reais Ticketmaster e homologação da verificação 18+. Credenciais só em configuração privada, nunca no Git. As atividades de produção, pagamentos e publicação aguardam testes e aprovação.

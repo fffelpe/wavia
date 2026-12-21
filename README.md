@@ -45,7 +45,7 @@ Os conectores de **YouTube, Spotify, Apple Music e Deezer** estão em validaçã
 
 Consulte os [limites de leitura e requisitos de autenticação](STREAMING.md) antes de testar com contas reais.
 
-Experimente a [beta privada de interface](docs/beta.md). Consulte a [recomendação musical](docs/recommendations.md) e o [checklist de desenvolvimento](docs/roadmap.md).
+Experimente a [beta privada de interface](docs/beta.md). A [WAVIA Beta nativa 0.3.0](docs/native-beta.md) está preparada para uma rodada controlada com 12 convidados, com dados simulados e feedback; ainda não tem build assinada nem publicação nas lojas. Consulte a [recomendação musical](docs/recommendations.md) e o [checklist de desenvolvimento](docs/roadmap.md).
 
 ## Desenvolvimento
 
