@@ -45,7 +45,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node tests.cjs && node --test tests/stream.test.cjs",
+    "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs",
     "typecheck": "tsc --noEmit"
   },
   "private": true

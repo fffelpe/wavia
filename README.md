@@ -31,10 +31,12 @@ Prévias ilustrativas com dados simulados. Toque em uma tela para ampliar.
 
 - A Comunidade começa ativa. Amizades e Namoro são opcionais e têm preferências próprias.
 - A data de nascimento é privada. O aplicativo exige idade mínima de 18 anos.
-- O Radar está desativado na navegação principal. A versão atual não solicita acesso ao GPS.
+- O Radar começa desativado. Para pesquisar por cidade, ative-o em Privacidade. A busca não solicita GPS. A abertura do Google Maps é opcional.
 - O app permite bloquear e denunciar perfis. A conversa fica disponível após o interesse mútuo.
 
 ## Música e afinidade
+
+Em Privacidade, você pode adaptar as cores aos gêneros do perfil durante a sessão.
 
 A Biblioteca usa o **MusicBrainz** para identificar artistas, álbuns e gravações. A sintonia considera os favoritos em comum e o tamanho das duas bibliotecas. Um único artista compartilhado tem menos peso do que várias coincidências. O percentual descreve afinidade musical.
 
@@ -61,7 +63,7 @@ Para abrir o projeto, use `npm run android`, `npm run ios` ou `npm run web`. Par
 | --- | --- |
 | Aplicativo | Copie [`.env.example`](.env.example) para `.env.local`. A URL de streaming é opcional para abrir a interface. |
 | Servidor de música | Copie [`gateway/.env.example`](gateway/.env.example) para `gateway/.env` no servidor. Siga o [guia de conexão](STREAMING.md) e execute `node --env-file=gateway/.env gateway/server.cjs` na raiz. |
-| Supabase | O [cliente atual](src/components/Wavia.js) e o [servidor](gateway/server.cjs) apontam para o projeto WAVIA. Uma instalação independente exige configurar os dois e provisionar as funções e tabelas. |
+| Supabase | O [cliente](src/components/Wavia.js) e o [servidor](gateway/server.cjs) usam o projeto WAVIA por padrão. Confira o [guia do ambiente de testes](docs/validation.md) antes de usar dados de teste. Uma instalação independente exige configurar os dois e provisionar as funções e tabelas. |
 | Autenticação | O retorno do Supabase usa `wavia://auth`. O servidor recebe o retorno OAuth em `/callback` e redireciona para `wavia://stream-done`. |
 
 Mantenha as credenciais dos provedores no servidor. Variáveis com prefixo `EXPO_PUBLIC_` são visíveis no aplicativo.
