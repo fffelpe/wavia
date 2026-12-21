@@ -45,6 +45,8 @@ Os conectores de **YouTube, Spotify, Apple Music e Deezer** estão em validaçã
 
 Consulte os [limites de leitura e requisitos de autenticação](STREAMING.md) antes de testar com contas reais.
 
+Consulte a [recomendação musical](docs/recommendations.md) e o [checklist de desenvolvimento](docs/roadmap.md).
+
 ## Desenvolvimento
 
 O aplicativo usa React Native, Expo Router e Supabase. Use Node.js 24 e npm.

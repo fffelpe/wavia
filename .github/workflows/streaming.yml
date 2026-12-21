@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, codex/wavia-streaming-03, codex/wavia-mobile-validation]
   pull_request:
-    branches: [main, codex/wavia-geo-engine]
+    branches: [main, codex/wavia-geo-engine, codex/wavia-geo-discovery]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,12 +18,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --check gateway/server.cjs
-      - run: npm test
       - run: npm ci --no-audit --no-fund
+      - run: node --check gateway/server.cjs && node --check gateway/places.cjs
+      - run: npm test
       - run: npm run typecheck
       - run: npx expo lint
-      - run: npx expo export --platform android --platform ios --max-workers 2
+      - run: npx expo export --platform android --platform ios --platform web --max-workers 2
   affinity:
     runs-on: ubuntu-latest
     timeout-minutes: 5

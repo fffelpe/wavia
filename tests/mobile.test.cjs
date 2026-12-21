@@ -309,3 +309,54 @@ test('Places endpoint needs verified age, enabled Radar, allowed radius and expl
   if(oldKey===undefined)delete process.env.GOOGLE_PLACES_SERVER_KEY;else process.env.GOOGLE_PLACES_SERVER_KEY=oldKey;
  }
 });
+
+test('recommendations distinguish exact artists, genres, related styles and unrelated metadata',()=>{
+ const base={...event,artists:[],genres:[]};
+ const rows=eventList([
+  {...base,id:'1',title:'Artista',artists:['CHÍC'],distanceKm:30},
+  {...base,id:'2',title:'Gênero',genres:['deep HOUSE'],distanceKm:1},
+  {...base,id:'3',title:'Estilo',genres:['soulful house'],distanceKm:0.5},
+  {...base,id:'4',title:'Não relacionado',artists:['Chic Tribute'],genres:['rock']},
+  {...base,id:'5',title:'Metadado de tipo diferente',genres:['Chic'],artists:['Deep House']},
+ ],'','',[{kind:'artist',label:'Chic'}],['Deep House']);
+ assert.deepEqual(rows.slice(0,3).map(r=>r.id),['1','2','3']);
+ assert.deepEqual(rows[0].reasons,['Artista favorito: CHÍC']);
+ assert.deepEqual(rows[1].reasons,['Gênero favorito: deep HOUSE']);
+ assert.deepEqual(rows[2].reasons,['Estilo relacionado: House']);
+ assert.ok(rows.slice(3).every(r=>r.rank===0 && r.reasons.length===0));
+});
+test('no preferences means chronological order by default when distance is absent',()=>{
+ const rows=eventList([{...event,id:'later',starts_at:'2031-04-01'},{...event,id:'earlier',starts_at:'2030-04-01'}],'','',[],[]);
+ assert.deepEqual(rows.map(x=>x.id),['earlier','later']);
+ assert.ok(rows.every(r=>r.rank===0));
+});
+test('manual order by distance or upcoming date overrides affinity without hiding unknown distance',()=>{
+ const items=[{...event,id:'fav',distanceKm:30,starts_at:'2030-06-01'},
+ {...event,id:'near',title:'Jazz',artists:[],distanceKm:2,starts_at:'2030-05-01'},
+ {...event,id:'soon',title:'Jazz cedo',artists:[],distanceKm:null,starts_at:'2030-01-01'}];
+ const fav=[{kind:'artist',label:'Chic'}];
+ assert.deepEqual(eventList(items,'','',fav,[]).map(x=>x.id),['fav','near','soon']);
+ assert.deepEqual(eventList(items,'','',fav,[],'nearby').map(x=>x.id),['near','fav','soon']);
+ assert.deepEqual(eventList(items,'','',fav,[],'upcoming').map(x=>x.id),['soon','near','fav']);
+});
+test('duplicate provider metadata cannot inflate score and preserves richer typed evidence and offers',()=>{
+ const rows=eventList([{...event,artists:[],provider:'A',genres:['deep house'],source_url:'https://example.org/a'},
+ {...event,artists:['Chic','CHIC'],provider:'B',genres:['deep house','DEEP HOUSE'],source_url:'https://example.org/b'}],'','',[{kind:'artist',label:'Chic'}],['deep house']);
+ assert.equal(rows.length,1);assert.equal(rows[0].artists.length,1);assert.equal(rows[0].genres.length,1);
+ assert.equal(rows[0].offers.length,2);assert.equal(rows[0].reasons.length,2);
+ const again=eventList(rows,'','',[{kind:'artist',label:'Chic'}],['deep house']);
+ assert.equal(again[0].rank,rows[0].rank);assert.equal(again[0].offers.length,2);
+});
+test('untyped community reasons are weaker than typed evidence and never create a family match',()=>{
+ const r=eventList([{...event,artists:[],genres:[],reasons:['Chic','Soulful House']}],'','',[{kind:'artist',label:'Chic'}],['deep house'])[0];
+ assert.equal(r.rank,5);assert.deepEqual(r.reasons,['Gosto em comum: Chic']);
+});
+test('genre family taxonomy in the SQL migration stays aligned with event recommendations',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {families}=require('../src/streaming/recommendations');
+ const dir=path.join(__dirname,'../supabase/migrations');
+ const migration=fs.readdirSync(dir).find(n=>n.endsWith('wavia_explainable_recommendations.sql'));
+ const sql=fs.readFileSync(path.join(dir,migration),'utf8');
+ for(const [family,genres] of Object.entries(families))for(const genre of genres)
+  assert.ok(sql.includes("('"+genre+"','"+family+"')"),genre);
+});
