@@ -96,7 +96,7 @@ test('nearby shows honor radius, provider domains, dates and partial outages',as
  assert.deepEqual(feed,['https://catalog.invalid/eventim',{}]);
  assert.deepEqual(r.sources.map(x=>x.status),['ok','ok','error']);
  assert.equal(r.events.length,1);
- assert.equal(r.events[0].distanceKm,1.1);assert.equal(r.events[0].position,undefined);
+ assert.equal(r.events[0].distanceKm,1.1);assert.equal(r.events[0].position,undefined);assert.deepEqual(r.events[0].venuePosition,{lat:-23.56,lon:-46.63});
 });
 test('two providers for one show keep both links, different performances stay separate',async()=>{
  const {events}=await discover('sao paulo',null,{EVENTIM_FEED_URL:'https://catalog.invalid/ev2',INGRESSO_FEED_URL:'https://catalog.invalid/ig2'},async url=>{
@@ -123,6 +123,7 @@ test('gateway validates each area and never forwards the session to ticket provi
  let calls=0;
  global.fetch=async(url,opts)=>{
   if(String(url).includes('/auth/v1/user'))return Response.json({id:'member'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json({age_status:'verified',plan:'free',radar_enabled:true});
   calls++;
   assert.equal(opts.headers?.Authorization,undefined);
   return Response.json({_embedded:{events:[{id:'1',name:'Concert',url:'https://www.ticketmaster.com.br/event/a',
@@ -140,6 +141,93 @@ test('gateway validates each area and never forwards the session to ticket provi
   assert.equal(result.statusCode,200);assert.equal(calls,1);
   assert.equal(result.body.events[0].distanceKm,1.1);
   assert.ok(!JSON.stringify(result.body).includes('-23.55'));
+ }finally{
+  global.fetch=original;
+  if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;
+ }
+});
+
+const {locateDevice,venuePins,pinRegion,directionsLink}=require('../src/streaming/geo-engine.js');
+test('GPS is opt-in, foreground only and yields rounded coordinates',async()=>{
+ const calls=[];
+ const location={
+  Accuracy:{Balanced:3},
+  requestForegroundPermissionsAsync:async()=>{calls.push('permission');return {status:'granted'}},
+  hasServicesEnabledAsync:async()=>{calls.push('services');return true},
+  getCurrentPositionAsync:async opts=>{calls.push(opts);return {coords:{latitude:-23.5511695,longitude:-46.6340198,accuracy:8}}}
+ };
+ assert.deepEqual(await locateDevice(location,10),{origin:region,city:''});
+ assert.deepEqual(calls,['permission','services',{accuracy:3}]);
+ const denied={...location,requestForegroundPermissionsAsync:async()=>({status:'denied'}),getCurrentPositionAsync:()=>assert.fail()};
+ await assert.rejects(locateDevice(denied,10),/permission/);
+ await assert.rejects(locateDevice({...location,hasServicesEnabledAsync:async()=>false,getCurrentPositionAsync:()=>assert.fail()},10),/services/);
+ await assert.rejects(locateDevice({...location,getCurrentPositionAsync:async()=>({coords:{latitude:40,longitude:-70}})},10),/region/);
+ const controller=new AbortController();
+ await assert.rejects(locateDevice({...location,requestForegroundPermissionsAsync:async()=>{controller.abort();return {status:'granted'}},hasServicesEnabledAsync:()=>assert.fail()},10,controller.signal),/cancelled/);
+});
+test('public event map pins and directions never require a user location',()=>{
+ const pin={...event,id:'show-1',venuePosition:{lat:-23.56,lon:-46.63}};
+ const pins=venuePins([pin,{...event,id:'show-2',position:{lat:-22,lon:-43}},{...event,id:'show-3',venuePosition:{lat:null,lon:1}}]);
+ assert.deepEqual(pins,[{id:'show-1',title:'Chic',venue:'Casa & Som',latitude:-23.56,longitude:-46.63}]);
+ assert.deepEqual(pinRegion(pins),{latitude:-23.56,longitude:-46.63,latitudeDelta:0.025,longitudeDelta:0.025});
+ assert.equal(pinRegion([]),null);
+ const d=new URL(directionsLink(pin));
+ assert.equal(d.pathname,'/maps/dir/');
+ assert.equal(d.searchParams.get('destination'),'-23.56,-46.63');
+ assert.equal(d.searchParams.has('origin'),false);
+ assert.equal(new URL(directionsLink(event)).searchParams.get('destination'),'Casa & Som, São Paulo, Brasil');
+ const merged=eventList([event,pin],'São Paulo','',[],[]);
+ assert.equal(merged.length,1);assert.deepEqual(merged[0].venuePosition,pin.venuePosition);
+});
+test('native location configuration forbids background and motion access',()=>{
+ const config=require('../app.json').expo;
+ const plugin=config.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-location')[1];
+ assert.ok(config.android.blockedPermissions.includes('android.permission.ACCESS_BACKGROUND_LOCATION'));
+ assert.ok(!config.android.blockedPermissions.includes('android.permission.ACCESS_COARSE_LOCATION'));
+ assert.equal(plugin.isIosBackgroundLocationEnabled,false);
+ assert.equal(plugin.isAndroidForegroundServiceEnabled,false);
+ assert.equal(plugin.locationAlwaysAndWhenInUsePermission,false);
+ assert.equal(plugin.motionUsagePermission,false);
+});
+
+test('Free and Premium rights require age verification; invalid data fails closed',()=>{
+ const {validAccess,isVerified,isPremium,radiusAllowed}=require('../src/streaming/access.js');
+ const free={age_status:'verified',plan:'free',radar_enabled:true};
+ assert.equal(isVerified(free),true);
+ assert.equal(isPremium(free),false);
+ assert.equal(radiusAllowed(free,10),true);
+ assert.equal(radiusAllowed(free,25),false);
+ assert.equal(radiusAllowed({...free,plan:'premium'},50),true);
+ assert.equal(radiusAllowed({...free,age_status:'pending',plan:'premium'},5),false);
+ assert.equal(!!validAccess({...free,age_status:'pending'}),false);
+ assert.equal(isVerified(null),false);
+});
+test('gateway denies unverified, disabled radar and unpaid extended radius before provider calls',async()=>{
+ const {handle}=require('../gateway/server.cjs');
+ const original=global.fetch;
+ let state={age_status:'pending',plan:'free',radar_enabled:false},calls=0;
+ global.fetch=async url=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'access-test'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json(state);
+  calls++;return Response.json({page:{totalElements:0}});
+ };
+ async function run(km){
+  const res={setHeader(){},end(body){this.body=JSON.parse(body)}};
+  await handle({url:'/events',method:'POST',headers:{authorization:'Bearer account','x-radar-area':'-23.55,-46.63,'+km}},res);
+  return res;
+ }
+ const prev=process.env.TICKETMASTER_API_KEY;
+ process.env.TICKETMASTER_API_KEY='test';
+ try {
+  assert.equal((await run(5)).statusCode,403);
+  state={age_status:'verified',plan:'free',radar_enabled:false};
+  assert.equal((await run(5)).statusCode,403);
+  state.radar_enabled=true;
+  assert.equal((await run(25)).body.code,'premium_required');
+  assert.equal(calls,0);
+  state.plan='premium';
+  assert.equal((await run(25)).statusCode,200);
+  assert.equal(calls,1);
  }finally{
   global.fetch=original;
   if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;

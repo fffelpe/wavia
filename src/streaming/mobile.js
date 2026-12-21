@@ -1,3 +1,4 @@
+const {venuePosition}=require('./geo-engine');
 function layout(width,fontScale=1){
  const compact=width<380 || fontScale>1.25;
  return {padding:compact?12:width>=768?32:18,gap:compact?12:16,maxWidth:width>=900?840:680};
@@ -15,7 +16,7 @@ function eventList(events,city,query,favorites,genres){
   const offers=prev?.offers||[];
   if(!offers.some(o=>o.url===e.source_url))offers.push({name:e.provider||'Comunidade',url:e.source_url});
   const reasons=tags.filter(t=>tastes.has(key(t)));
-  seen.set(id,{...(prev||e),tags,offers,reasons,rank:reasons.length});
+  seen.set(id,{...(prev||e),venuePosition:venuePosition(prev)||venuePosition(e),tags,offers,reasons,rank:reasons.length});
  }
  return [...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
   .sort((a,b)=>b.rank-a.rank||(a.distanceKm??Infinity)-(b.distanceKm??Infinity)||a.starts_at.localeCompare(b.starts_at));

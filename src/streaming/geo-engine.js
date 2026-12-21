@@ -1,0 +1,40 @@
+// Only approximate search coordinates leave the device. No location history.
+const {area,point}=require('./area');
+function cancelled(signal){if(signal?.aborted)throw Error('cancelled')}
+async function locateDevice(location,km,signal){
+ cancelled(signal);
+ const permission=await location.requestForegroundPermissionsAsync();
+ cancelled(signal);
+ if(permission.status!=='granted')throw Error('permission');
+ if(!await location.hasServicesEnabledAsync())throw Error('services');
+ cancelled(signal);
+ const current=await location.getCurrentPositionAsync({accuracy:location.Accuracy.Balanced});
+ cancelled(signal);
+ const origin=area(current?.coords?.latitude,current?.coords?.longitude,km);
+ if(!origin)throw Error('region');
+ return {origin,city:''};
+}
+function venuePosition(event){
+ const p=event?.venuePosition;
+ return p&&point(p.lat,p.lon)||null;
+}
+// Public event coordinates only; never a user's location.
+function venuePins(events){
+ return events.flatMap(e=>{
+  const p=venuePosition(e);
+  return p?[{id:String(e.id),title:e.title,venue:e.venue,latitude:p.lat,longitude:p.lon}]:[];
+ }).slice(0,100);
+}
+function pinRegion(pins){
+ if(!pins.length)return null;
+ const lat=pins.map(p=>p.latitude),lon=pins.map(p=>p.longitude);
+ const bottom=Math.min(...lat),top=Math.max(...lat),left=Math.min(...lon),right=Math.max(...lon);
+ return {latitude:(top+bottom)/2,longitude:(right+left)/2,
+  latitudeDelta:Math.max(0.025,(top-bottom)*1.35),longitudeDelta:Math.max(0.025,(right-left)*1.35)};
+}
+function directionsLink(event){
+ const p=venuePosition(event);
+ const destination=p?p.lat+','+p.lon:[event.venue,event.city,'Brasil'].filter(Boolean).join(', ');
+ return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination);
+}
+module.exports={locateDevice,venuePosition,venuePins,pinRegion,directionsLink};

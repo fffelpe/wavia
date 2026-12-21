@@ -4,6 +4,7 @@ const { randomBytes, createHash } = require('node:crypto');
 const { readLibrary } = require('./providers.cjs');
 const {discover,validCity}=require('./concerts.cjs');
 const {area}=require('../src/streaming/area.js');
+const {validAccess,isVerified,radiusAllowed}=require('../src/streaming/access.js');
 const env = process.env;
 const origin = env.STREAM_ORIGIN;
 const callback = origin + '/callback';
@@ -25,6 +26,16 @@ async function member(req) {
   headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},signal:AbortSignal.timeout(6000)
  });
  if(response.ok) return (await response.json()).id;
+}
+async function accountAccess(req){
+ const r=await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/rest/v1/rpc/wavia_access_status',{
+  method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},
+  body:'{}',signal:AbortSignal.timeout(6000)
+ });
+ if(!r.ok)throw Error('access status unavailable');
+ const data=await r.json();
+ if(!validAccess(data))throw Error('invalid access status');
+ return data;
 }
 async function exchange(s,code) {
  const form = new URLSearchParams({code,redirect_uri:callback,grant_type:'authorization_code',
@@ -49,6 +60,8 @@ async function handle(req,res) {
  if(url.pathname==='/events'&&req.method==='POST'){
   const user=await member(req);
   if(!user)return reply(401);
+  const access=await accountAccess(req);
+  if(!isVerified(access)||!access.radar_enabled)return reply(403,{code:'radar_access_required'});
   const count=radarRequests.get(user)||0;
   if(count>=12)return reply(429);
   radarRequests.set(user,count+1);
@@ -56,6 +69,7 @@ async function handle(req,res) {
   const region=header?.split(',')||[];
   const origin=region.length===3?area(region[0],region[1],Number(region[2])):null;
   if(header!==undefined?!origin:!validCity(get('city')))return reply(400);
+  if(origin&&!radiusAllowed(access,origin.km))return reply(403,{code:'premium_required'});
   return reply(200,await discover(get('city'),origin,env));
  }
  if (url.pathname==='/start' && req.method==='POST') {
@@ -66,6 +80,7 @@ async function handle(req,res) {
   if (provider==='apple'?!env.APPLE_DEVELOPER_TOKEN:(!client||!secret)) return reply(503);
   const user=await member(req);
   if (!user) return reply(401);
+  if(!isVerified(await accountAccess(req)))return reply(403,{code:'age_verification_required'});
   if(sessions.size>=500 || [...sessions.values()].filter(x=>x.user===user).length>=4) return reply(429);
   const state=random(), ticket=random(), verifier=random();
   sessions.set(state,{provider,user,client,secret,ticket,verifier,expires:Date.now()+300000});
@@ -108,6 +123,7 @@ async function handle(req,res) {
  }
  if(url.pathname==='/collect' && req.method==='POST'){
   if(!s.used||req.headers['x-ticket']!==s.ticket||await member(req)!==s.user||sessions.get(state)!==s)return reply(403);
+  if(!isVerified(await accountAccess(req)))return reply(403,{code:'age_verification_required'});
   sessions.delete(state);
   if(!s.token&&!s.code)return reply(403);
   const token=s.token||await exchange(s,s.code);
