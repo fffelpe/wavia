@@ -93,7 +93,7 @@ function Auth({recovery,finish}){
  !!status&&txt(status,16,gold),btn(busy?'Aguarde…':({login:'Entrar',cadastro:'Criar conta',recuperar:'Enviar link',nova:'Salvar nova senha'})[tab],submit,true,busy),
  tab!=='nova'&&box(row,...Object.entries({login:'Entrar',cadastro:'Criar conta',recuperar:'Esqueci minha senha'}).filter(([k])=>k!==tab).map(([k,v])=>btn(v,()=>{S('');P('');T(k)},false,busy))),
  tab==='nova'&&btn('Cancelar e sair',async()=>{await db.auth.signOut({scope:'local'});finish()}),
- txt('A data de nascimento é privada. A comunidade começa ativa. Amizades, Namoro e Radar são opcionais. Não coletamos sua localização nesta versão.',14,muted));
+ txt('A data de nascimento é privada. A comunidade começa ativa. Amizades, Namoro e Radar são opcionais. O Radar usa a cidade ou o CEP que você informar, sem GPS.',14,muted));
 }
 function Photo({uri,change}){
  const [err,setErr]=useState('');
@@ -317,15 +317,20 @@ function Chat({user,pair,open,update}){
 }
 function Radar({me}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
+ const [shown,Show]=useState(10);
  const [near,Near]=useState(false),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
  const [request]=useState(requestSlot);
  useEffect(()=>()=>request.cancel(),[request]);
- function reset(){Rows([]);Msg('');Place('');Q('')}
+ function reset(){Rows([]);Msg('');Place('');Q('');Show(10)}
  const valid=near?/^\d{5}-?\d{3}$/.test(cep):city.trim().length>=2;
  async function search(){
   if(busy||!valid)return;
   const controller=request.start();
   const signal=controller.signal;
+  const timer=setTimeout(()=>{
+   if(signal.aborted)return;
+   controller.abort();Busy(false);Msg('A busca demorou demais. Tente de novo ou abra as agendas oficiais.');
+  },25000);
   Busy(true);reset();Msg('Buscando eventos…');
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
@@ -357,7 +362,7 @@ function Radar({me}){
     available.length?'Consulta direta em '+available.join(', ')+'.':'Sem consulta direta às bilheterias.',
     failed.length?'Falha em '+failed.join(', ')+'.':'',local.status==='rejected'?'Comunidade indisponível.':''].filter(Boolean).join(' '));
   }catch{if(!signal.aborted)Msg('Não foi possível localizar esse CEP. Tente outro ou pesquise por cidade.')}
-  finally{if(!signal.aborted)Busy(false)}
+  finally{clearTimeout(timer);if(!signal.aborted)Busy(false)}
  }
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
  const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[]);
@@ -373,14 +378,15 @@ function Radar({me}){
  !!message&&txt(message,14,gold),
  txt('Agendas oficiais',16,'white',true),
  box(row,...agendas(near?place:city).map(a=>btn(a.name,()=>show(a.url)))),
- results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,Q),
+ results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,v=>{Q(v);Show(10)}),
  results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
- ...filtered.map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
+ ...filtered.slice(0,shown).map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
  txt(e.dateOnly?e.starts_at.slice(0,10).split('-').reverse().join('/'):new Date(e.starts_at).toLocaleString('pt-BR')),
  e.distanceKm!=null&&txt('Aprox. '+e.distanceKm.toLocaleString('pt-BR')+' km em linha reta',14,muted),
  !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
  ...e.offers.map(o=>btn('Ver em '+o.name,()=>show(o.url),true)),
- !!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))));
+ !!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))),
+ filtered.length>shown&&btn('Mostrar mais eventos',()=>Show(n=>n+10)));
 }
 function Community({me}){
  const [events,E]=useState([]),[msg,S]=useState('Carregando…');
@@ -407,7 +413,7 @@ function Privacy({me,update}){
  txt('Comunidade • recomendações musicais. Seu perfil pessoal não aparece automaticamente nas sugestões de pessoas.'),
  btn(me.settings.community?'Desativar Comunidade':'Ativar Comunidade',()=>update('settings',{community:!me.settings.community})),
  ...Object.entries(modes).map(([key,v])=>box(pad,txt(v+(me.modes[key]?.enabled?' • ativo':' • desativado')),me.modes[key]?.enabled&&btn('Pausar '+v,()=>update('mode',{...me.modes[key],enabled:false})))),
- btn(me.settings.radar?'Desativar Radar':'Ativar Radar',()=>update('settings',{radar:!me.settings.radar})),txt('Cidade informada manualmente. Sem GPS.',15,muted),
+ btn(me.settings.radar?'Desativar Radar':'Ativar Radar',()=>update('settings',{radar:!me.settings.radar})),txt('Busque por cidade ou use um CEP de referência. Sem GPS.',15,muted),
  label('Bloqueios'),...me.blocked.map(b=>h(View,{key:b.peer},btn('Desbloquear '+b.display_name,()=>update('unblock',{target:b.peer})))),
  btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
  field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),

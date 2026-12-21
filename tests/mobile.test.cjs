@@ -114,3 +114,34 @@ test('official agendas work independently of partner credentials',async()=>{
  assert.equal(agendas('unknown')[1].url,'https://www.eventim.com.br/');
  assert.equal(agendas('unknown')[2].url,'https://www.ingresso.com/eventos');
 });
+
+test('gateway validates each area and never forwards the session to ticket providers',async()=>{
+ const {handle}=require('../gateway/server.cjs');
+ const original=global.fetch;
+ const prev=process.env.TICKETMASTER_API_KEY;
+ process.env.TICKETMASTER_API_KEY='ticket';
+ let calls=0;
+ global.fetch=async(url,opts)=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'member'});
+  calls++;
+  assert.equal(opts.headers?.Authorization,undefined);
+  return Response.json({_embedded:{events:[{id:'1',name:'Concert',url:'https://www.ticketmaster.com.br/event/a',
+   dates:{start:{localDate:'2099-01-01'}},_embedded:{venues:[{name:'Arena',city:{name:'São Paulo'},location:{latitude:'-23.56',longitude:'-46.63'}}]}}]}});
+ };
+ async function run(header){
+  const res={setHeader(){},end(body){this.body=JSON.parse(body)}};
+  await handle({url:'/events',method:'POST',headers:{authorization:'Bearer test','x-radar-area':header}},res);
+  return res;
+ }
+ try{
+  assert.equal((await run('-23,-46,1000')).statusCode,400);
+  assert.equal((await run(',,10')).statusCode,400);
+  const result=await run('-23.55,-46.63,5');
+  assert.equal(result.statusCode,200);assert.equal(calls,1);
+  assert.equal(result.body.events[0].distanceKm,1.1);
+  assert.ok(!JSON.stringify(result.body).includes('-23.55'));
+ }finally{
+  global.fetch=original;
+  if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;
+ }
+});
