@@ -1,11 +1,10 @@
 import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
-import {useWindowDimensions} from 'react-native';
 import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import {resolveRecording} from '../streaming/resolve';
 import 'react-native-url-polyfill/auto';
-import React, {createElement as h, useEffect, useState, useRef} from 'react';
-import {Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
+import {createElement as h, useEffect, useState, useRef} from 'react';
+import {useWindowDimensions, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
 import * as Picker from 'expo-image-picker';
@@ -115,18 +114,26 @@ function Cover({id}){
 }
 const kinds={artist:'Artistas',release:'Álbuns',recording:'Faixas'};
 const modes={friends:'Amizades',dating:'Namoro'};
+function requestSlot(){
+ let current;
+ return {start(){current?.abort();current=new AbortController();return current},cancel(){current?.abort()}};
+}
+function createLock(){
+ let busy=false;
+ return {enter(){if(busy)return false;busy=true;return true},leave(){busy=false}};
+}
 function Streams({me,update}){
  const [tracks,setTracks]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
- const active=useRef(null);
+ const [active]=useState(requestSlot);
  const [visible,limit]=useState(10);
  const [filter,Filter]=useState('');
  const filtered=tracks.filter(t=>[t.title,t.artist,t.album].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
- useEffect(()=>()=>active.current?.abort(),[]);
+ useEffect(()=>()=>active.cancel(),[active]);
  async function connect(provider){
   if(busy)return;
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   if(!origin?.startsWith('https://'))return setStatus('Conexão ainda indisponível nesta versão.');
-  const controller=new AbortController();active.current=controller;
+  const controller=active.start();
   const signal=controller.signal;
   setBusy(true);limit(10);Filter('');setTracks([]);setStatus('Aguardando autorização…');
   try{
@@ -173,7 +180,7 @@ function Streams({me,update}){
  txt('Lemos até 200 itens por conexão. No YouTube, apenas curtidas da categoria Música. Consultamos até 10 títulos no MusicBrainz. A sintonia considera seus favoritos e gêneros.',14,muted),
  ...Object.entries({youtube:'YouTube',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>connect(id),false,busy)),
  !!status&&txt(status,14,gold),
- (busy||tracks.length>0)&&btn('Limpar sessão',()=>{active.current?.abort();setBusy(false);setTracks([]);setStatus('')}),
+ (busy||tracks.length>0)&&btn('Limpar sessão',()=>{active.cancel();setBusy(false);setTracks([]);setStatus('')}),
  tracks.length>0&&field('Filtrar faixas, artistas e álbuns',filter,v=>{Filter(v);limit(10)}),
  ...filtered.slice(0,visible).map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
  t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))),
@@ -215,7 +222,7 @@ function Profile({me,update}){
  ...Object.entries(kinds).map(([k,title])=>box(pad,label(title),txt(me.favorites.filter(f=>f.kind===k).map(f=>f.label).join(' · ')||'Escolha favoritos na aba Música.',15,muted))));
 }
 function Celebration({match,open,close}){
- const scale=useRef(new Animated.Value(0.84)).current;
+ const [scale]=useState(()=>new Animated.Value(0.84));
  useEffect(()=>{const anim=Animated.spring(scale,{toValue:1,useNativeDriver:true,friction:6});anim.start();return()=>anim.stop()},[scale]);
  return h(Animated.View,{style:{...pad,transform:[{scale}]}},label('Deu Match!'),
  txt(match.display_name+' • '+match.score+'% de sintonia',22,gold,true),
@@ -288,11 +295,11 @@ function Chat({user,pair,open,update}){
 }
 function Radar({me}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
- const request=useRef(null);
- useEffect(()=>()=>request.current?.abort(),[]);
+ const [request]=useState(requestSlot);
+ useEffect(()=>()=>request.cancel(),[request]);
  async function search(){
   if(busy||city.trim().length<2)return;
-  const controller=new AbortController();request.current=controller;
+  const controller=request.start();
   Busy(true);Msg('Buscando eventos…');Rows([]);
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
@@ -357,12 +364,12 @@ function Privacy({me,update}){
 }
 function Home({user}){
  const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
- const lock=useRef(false),seen=useRef(null);
+ const [lock]=useState(createLock),seen=useRef(null);
  const [adaptive,adapt]=useState(false);
  const [newPair,notify]=useState(null);
  const watch=!!(me?.modes?.friends?.enabled||me?.modes?.dating?.enabled);
  useEffect(()=>{
-   if(!watch){seen.current=null;notify(null);return}
+   if(!watch){seen.current=null;return}
    let live=true;
    async function poll(){
      if(AppState.currentState==='background')return;
@@ -379,20 +386,24 @@ function Home({user}){
    return()=>{live=false;clearInterval(timer)};
  },[watch]);
  async function update(op='me',d={}){
- if(lock.current)return false;lock.current=true;E('');N('');
+ if(!lock.enter())return false;E('');N('');
  try{
- const data=await rpc(op,d);set(data);
+ const data=await rpc(op,d);set(data);if(op==='mode')notify(null);
  if(op==='save'){T('music');N('Perfil salvo. Personalize seus favoritos.')}
  else if(op!=='me')N('Alterações salvas.');
  return true;
- }catch(e){E(errorText(e));return false}finally{lock.current=false}
+ }catch(e){E(errorText(e));return false}finally{lock.leave()}
  }
- useEffect(()=>{update()},[]);
+ useEffect(()=>{
+ let live=true;
+ rpc('me').then(data=>{if(live)set(data)}).catch(e=>{if(live)E(errorText(e))});
+ return()=>{live=false};
+ },[]);
  function open(p){A(p);T('chat')}
  const ready=!!me?.profile;
  const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
  return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
- !!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
+ watch&&!!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
  !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
