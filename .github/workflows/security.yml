@@ -23,6 +23,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-fund
+      - run: node tests/security-gates.cjs
       - run: npm audit --omit=dev --audit-level=high
   secret-patterns:
     runs-on: ubuntu-latest
