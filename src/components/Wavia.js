@@ -1,3 +1,5 @@
+import * as WebBrowser from 'expo-web-browser';
+import {resolveRecording} from '../streaming/resolve';
 import 'react-native-url-polyfill/auto';
 import React, {createElement as h, useEffect, useState, useRef} from 'react';
 import {Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
@@ -106,6 +108,59 @@ function Cover({id}){
 }
 const kinds={artist:'Artistas',release:'Álbuns',recording:'Faixas'};
 const modes={friends:'Amizades',dating:'Namoro'};
+function Streams({me,update}){
+ const [tracks,setTracks]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
+ const active=useRef(null);
+ useEffect(()=>()=>active.current?.abort(),[]);
+ async function connect(provider){
+  if(busy)return;
+  const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
+  if(!origin?.startsWith('https://'))return setStatus('Conexão ainda indisponível nesta versão.');
+  const controller=new AbortController();active.current=controller;
+  const signal=controller.signal;
+  setBusy(true);setTracks([]);setStatus('Aguardando autorização…');
+  try{
+   const {data:{session}}=await db.auth.getSession();
+   async function post(path,extra={}){
+    const res=await fetch(origin+path,{method:'POST',signal,headers:{Authorization:'Bearer '+session.access_token,...extra}});
+    if(!res.ok)throw Error();
+    return res.json();
+   }
+   const start=await post('/start?provider='+provider);
+   if(signal.aborted)return;
+   const result=await WebBrowser.openAuthSessionAsync(start.target,'wavia://stream-done');
+   if(signal.aborted)return;
+   if(result.type!=='success'||result.url!=='wavia://stream-done?state='+start.state)return setStatus('Conexão cancelada.');
+   setStatus('Lendo sua biblioteca…');
+   const data=await post('/collect?state='+start.state,{'X-Ticket':start.ticket});
+   if(signal.aborted)return;
+   const rows=data.tracks.map(t=>({...t,provider}));
+   setTracks(rows);
+   const batch=rows.slice(0,10);
+   for(const [i,t] of batch.entries()){
+    if(signal.aborted)return;
+    setStatus('Conferindo no MusicBrainz '+(i+1)+' de '+batch.length);
+    if(t.title.length<2||t.title.length>100)continue;
+    try{
+     const r=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal,headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind:'recording',q:t.title})});
+     if(r.ok){
+      const hit=resolveRecording(t,(await r.json()).items);
+      if(hit&&!signal.aborted)setTracks(prev=>prev.map(x=>x.id===t.id?{...x,mbid:hit.id}:x));
+     }
+    }catch{if(signal.aborted)return}
+   }
+   setStatus(rows.length+' faixas'+(data.limited?' nas primeiras quatro páginas':'')+'. '+batch.length+' consultadas. Confira antes de favoritar.');
+  }catch{if(!signal.aborted)setStatus('Não foi possível conectar. Verifique a autorização e tente novamente.')}
+  finally{if(!signal.aborted)setBusy(false)}
+ }
+ return box({gap:10},label('Conectar música'),
+ txt('Lemos até 200 itens por conexão. No YouTube, apenas curtidas da categoria Música. Consultamos até 10 títulos no MusicBrainz. Só os favoritos entram na sintonia.',14,muted),
+ ...Object.entries({youtube:'YouTube',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>connect(id),false,busy)),
+ !!status&&txt(status,14,gold),
+ (busy||tracks.length>0)&&btn('Limpar sessão',()=>{active.current?.abort();setBusy(false);setTracks([]);setStatus('')}),
+ ...tracks.map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
+ t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))));
+}
 function Music({me,update}){
  const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false);
  async function search(){
@@ -117,7 +172,7 @@ function Music({me,update}){
  }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
  }
  const toggle=(kind,mbid,on)=>update('favorite',{kind,mbid,on});
- return box({gap:12},label('Sua biblioteca'),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
+ return box({gap:12},label('Sua biblioteca'),h(Streams,{me,update}),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
  field('Nome ou título',q,x=>{Q(x);I([])},{maxLength:100,editable:!busy,onSubmitEditing:search}),
  btn('Buscar no MusicBrainz',search,true,busy||q.trim().length<2),!!msg&&txt(msg,15,gold),
  ...items.map(item=>{

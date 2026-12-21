@@ -1,0 +1,106 @@
+// Single-process HTTPS gateway behind a trusted reverse proxy. Never log URLs or bodies.
+const http = require('node:http');
+const { randomBytes, createHash } = require('node:crypto');
+const { readLibrary } = require('./providers.cjs');
+const env = process.env;
+const origin = env.STREAM_ORIGIN;
+const callback = origin + '/callback';
+const providers = {
+ youtube:['https://accounts.google.com/o/oauth2/v2/auth','https://oauth2.googleapis.com/token','https://www.googleapis.com/auth/youtube.readonly'],
+ spotify:['https://accounts.spotify.com/authorize','https://accounts.spotify.com/api/token','user-library-read'],
+ deezer:['https://connect.deezer.com/oauth/auth.php','https://connect.deezer.com/oauth/access_token.php','basic_access'],
+ apple:[]
+};
+const random = () => randomBytes(32).toString('base64url');
+const sessions = new Map();
+setInterval(()=>{for (const [id,s] of sessions) if (s.expires<Date.now()) sessions.delete(id)},15000).unref();
+async function member(req) {
+ const bearer = req.headers.authorization;
+ if (!bearer?.startsWith('Bearer ')) return;
+ const response = await fetch('https://kbysbzsikykaqcbzocsy.supabase.co/auth/v1/user',{
+  headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},signal:AbortSignal.timeout(6000)
+ });
+ if(response.ok) return (await response.json()).id;
+}
+async function exchange(s,code) {
+ const form = new URLSearchParams({code,redirect_uri:callback,grant_type:'authorization_code',
+  client_id:s.client,client_secret:s.secret,code_verifier:s.verifier});
+ let endpoint = providers[s.provider][1];
+ let options = {method:'POST',body:form};
+ if (s.provider==='deezer') {
+  endpoint += '?' + new URLSearchParams({app_id:s.client,secret:s.secret,code,output:'json'});
+  options = {};
+ }
+ const r=await fetch(endpoint,{...options,redirect:'error',signal:AbortSignal.timeout(9000)});
+ if (!r.ok) throw Error('exchange');
+ return (await r.json()).access_token;
+}
+async function handle(req,res) {
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('Content-Type','application/json');
+ const reply=(status,data={})=>{res.statusCode=status;res.end(JSON.stringify(data))};
+ const url=new URL(req.url,origin);
+ const get=k=>url.searchParams.get(k);
+ if (url.pathname==='/start' && req.method==='POST') {
+  const provider=get('provider');
+  if (!Object.hasOwn(providers,provider)) return reply(400);
+  const client=env[provider.toUpperCase()+'_CLIENT_ID'];
+  const secret=env[provider.toUpperCase()+'_CLIENT_SECRET'];
+  if (provider==='apple'?!env.APPLE_DEVELOPER_TOKEN:(!client||!secret)) return reply(503);
+  const user=await member(req);
+  if (!user) return reply(401);
+  if(sessions.size>=500 || [...sessions.values()].filter(x=>x.user===user).length>=4) return reply(429);
+  const state=random(), ticket=random(), verifier=random();
+  sessions.set(state,{provider,user,client,secret,ticket,verifier,expires:Date.now()+300000});
+  const [authorize,,scope]=providers[provider];
+  let target=origin+'/apple?state='+state;
+  if(provider==='deezer') target=authorize+'?'+new URLSearchParams({app_id:client,redirect_uri:callback,state,perms:scope});
+  else if(provider!=='apple') target=authorize+'?'+new URLSearchParams({client_id:client,redirect_uri:callback,state,scope,response_type:'code',
+   code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
+  return reply(200,{target,state,ticket});
+ }
+ const state=get('state'),s=sessions.get(state);
+ if (!s || s.expires<Date.now()) return reply(410);
+ if (url.pathname==='/apple' && s.provider==='apple' && req.method==='GET') {
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  const token=env.APPLE_DEVELOPER_TOKEN;
+  if(!/^[\w.-]+$/.test(token)) return reply(503);
+  return res.end(`<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>WAVIA</title>
+  <h1>WAVIA</h1><button id="connect" disabled>Conectar Apple Music</button>
+  <script>document.addEventListener('musickitloaded',async()=>{
+  const music=await MusicKit.configure({developerToken:'${token}',app:{name:'WAVIA',build:'1'}});
+  const b=document.querySelector('button');b.disabled=false;b.onclick=async()=>{
+   try{const key=await music.authorize();
+   const r=await fetch('/callback?state=${state}',{method:'POST',body:key});
+   if(!r.ok)throw Error();location.href='wavia://stream-done?state=${state}';
+   }catch{b.textContent='Tentar novamente'}
+  }});</script><script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js"></script></html>`);
+ }
+ if(url.pathname==='/callback' && !s.used) {
+  if(s.provider==='apple'){
+   if(req.method!=='POST'||req.headers.origin!==origin)return reply(403);
+   let token='';
+   for await(const chunk of req){token+=chunk;if(token.length>8192)return reply(413)}
+   if(!token||s.used)return reply(400);
+   s.used=true;s.token=token;
+   return reply(200);
+  }
+  if(req.method!=='GET')return reply(405);
+  s.used=true;s.code=get('code');
+  res.writeHead(302,{Location:'wavia://stream-done?state='+state});return res.end();
+ }
+ if(url.pathname==='/collect' && req.method==='POST'){
+  if(!s.used||req.headers['x-ticket']!==s.ticket||await member(req)!==s.user||sessions.get(state)!==s)return reply(403);
+  sessions.delete(state);
+  if(!s.token&&!s.code)return reply(403);
+  const token=s.token||await exchange(s,s.code);
+  return reply(200,await readLibrary(s.provider,token,env.APPLE_DEVELOPER_TOKEN));
+ }
+ return reply(404);
+}
+if(require.main===module){
+ if(!origin || new URL(origin).origin!==origin || !origin.startsWith('https://') || !env.SUPABASE_PUBLISHABLE_KEY) throw Error('Configure HTTPS origin and Supabase key');
+ http.createServer((req,res)=>handle(req,res).catch(()=>{res.statusCode=502;res.end('{}')})).listen(Number(env.PORT||8787),'127.0.0.1');
+}
+module.exports={handle};
