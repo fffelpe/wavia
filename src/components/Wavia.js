@@ -1,3 +1,4 @@
+import {createSandbox} from '../demo/session';
 import {locate,radii} from '../streaming/area';
 import {agendas} from '../streaming/agendas';
 import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
@@ -17,7 +18,8 @@ const url=process.env.EXPO_PUBLIC_SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.su
 const anon=process.env.EXPO_PUBLIC_SUPABASE_KEY||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieXNienNpa3lrYXFjYnpvY3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxODkwMTcsImV4cCI6MjExMjc2NTAxN30.BrOh55-szBGr0nGd-p4TQAHXaqav4Pm128dxb4XS-xY'; // public anon, RLS enforced
 if(Boolean(process.env.EXPO_PUBLIC_SUPABASE_URL)!==Boolean(process.env.EXPO_PUBLIC_SUPABASE_KEY))throw Error('Configure URL e chave pública do Supabase juntas.');
 if(process.env.EXPO_PUBLIC_STAGE==='staging'&&(!process.env.EXPO_PUBLIC_SUPABASE_URL||new URL(url).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use um projeto Supabase separado nos testes.');
-const db=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+const demo=typeof __DEV__!=='undefined' && __DEV__ && process.env.EXPO_PUBLIC_WAVIA_DEMO==='1'?createSandbox():null;
+const db=demo?null:createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
 const redirect='wavia://auth';
 const pink=['#c51b79','#8328d5','#245acb'];
 const muted='#d4c8ee', gold='#ffd165';
@@ -48,7 +50,7 @@ function Page({children,genres=[]}){
  h(ScrollView,{keyboardShouldPersistTaps:'handled',contentContainerStyle:{width:'100%',...spacing,alignSelf:'center',paddingBottom:80}},children))));
 }
 function check(r){if(r.error)throw r.error;return r.data}
-async function rpc(op,d={}){return check(await db.rpc('wavia',{op,d}))}
+async function rpc(op,d={}){if(demo)return demo.rpc(op,d);return check(await db.rpc('wavia',{op,d}))}
 function errorText(e){
  const msg=String(e?.message||'');
  if(/Invalid login/i.test(msg))return 'E-mail ou senha inválidos.';
@@ -107,12 +109,13 @@ function Photo({uri,change}){
  change('data:image/jpeg;base64,'+out.base64);setErr('');
  }catch(e){setErr(errorText(e))}
  }
+ if(demo)return null;
  return box({gap:10},uri?h(Image,{source:{uri},style:{width:110,height:110,borderRadius:55,alignSelf:'center'}}):null,
  change&&box(row,btn('Escolher foto',choose),uri&&btn('Remover foto',()=>change(''))),!!err&&txt(err,14,gold));
 }
 function Cover({id}){
  const [failed,F]=useState(false);
- return failed?txt('♫',27,gold):h(CachedImage,{cachePolicy:'memory-disk',transition:150,source:{uri:'https://coverartarchive.org/release/'+id+'/front-250'},accessibilityLabel:'Capa do álbum',onError:()=>F(true),style:{height:64,width:64,borderRadius:10}});
+ return demo||failed?txt('♫',27,gold):h(CachedImage,{cachePolicy:'memory-disk',transition:150,source:{uri:'https://coverartarchive.org/release/'+id+'/front-250'},accessibilityLabel:'Capa do álbum',onError:()=>F(true),style:{height:64,width:64,borderRadius:10}});
 }
 const kinds={artist:'Artistas',release:'Álbuns',recording:'Faixas'};
 const modes={friends:'Amizades',dating:'Namoro'};
@@ -219,6 +222,12 @@ function Music({me,update,library}){
  }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
  }
  const toggle=(kind,mbid,on)=>update('favorite',{kind,mbid,on});
+ if(demo)return box({gap:12},label('Sua biblioteca'),txt('Favoritos fictícios influenciam a Comunidade e a sintonia. Nenhum serviço conectado.',14,muted),
+ ...demo.library.map(item=>{
+  const saved=me.favorites.some(f=>f.mbid===item.mbid);
+  return h(View,{key:item.mbid,style:pad},txt(kinds[item.kind],13,muted),label(item.label),
+   btn(saved?'Remover dos favoritos':'Favoritar',()=>toggle(item.kind,item.mbid,!saved),saved));
+ }));
  return box({gap:12},label('Sua biblioteca'),h(Streams,{me,update,library}),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
  field('Nome ou título',q,x=>{Q(x);I([])},{maxLength:100,editable:!busy,onSubmitEditing:search}),
  btn('Buscar no MusicBrainz',search,true,busy||q.trim().length<2),!!msg&&txt(msg,15,gold),
@@ -293,7 +302,7 @@ function Chat({user,pair,open,update}){
  try{const rows=await rpc(pid?'history':'pairs',pid?{pair:pid}:{});if(live){if(pid)merge(rows);else L(rows);E('')}}
  catch(e){if(live){E(errorText(e));M([]);L([])}}
  }
- const channel=pid?db.channel('wavia-'+pid).on('postgres_changes',{schema:'public',table:'wavia_messages',event:'INSERT',filter:'pair_id=eq.'+pid},event=>{if(live)merge([event.new])}).subscribe(status=>{if(status==='SUBSCRIBED')load()}):null;
+ const channel=pid&&!demo?db.channel('wavia-'+pid).on('postgres_changes',{schema:'public',table:'wavia_messages',event:'INSERT',filter:'pair_id=eq.'+pid},event=>{if(live)merge([event.new])}).subscribe(status=>{if(status==='SUBSCRIBED')load()}):null;
  load();const timer=setInterval(load,20000);
  return()=>{live=false;clearInterval(timer);if(channel)db.removeChannel(channel)};
  },[pid]);
@@ -316,9 +325,9 @@ function Chat({user,pair,open,update}){
  field('Descreva o ocorrido',reason,R,{maxLength:500}),btn(confirm==='report'?'Confirmar denúncia':'Denunciar e bloquear',()=>moderate('report'),false,!reason.trim()));
 }
 function Radar({me}){
- const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
+ const [city,City]=useState(demo?'São Paulo':''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
  const [shown,Show]=useState(10);
- const [near,Near]=useState(false),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
+ const [near,Near]=useState(false),[cep,Cep]=useState(demo?'00000-000':''),[km,Km]=useState(10),[place,Place]=useState('');
  const [request]=useState(requestSlot);
  useEffect(()=>()=>request.cancel(),[request]);
  function reset(){Rows([]);Msg('');Place('');Q('');Show(10)}
@@ -334,6 +343,12 @@ function Radar({me}){
   Busy(true);reset();Msg('Buscando eventos…');
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
+   if(demo){
+    const rows=demo.radar(city.trim(),near?km:null);
+    Rows(rows.flatMap(e=>e.offers.map(o=>({...e,source_url:o.url,provider:o.name}))));
+    Msg(rows.length?rows.length+' evento(s) simulados.':'Sem eventos de teste. Experimente São Paulo.');
+    return;
+   }
    if(near&&!origin?.startsWith('https://'))return Msg('Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
    const area=near?await locate(cep,km,signal):null;
    if(signal.aborted)return;
@@ -364,20 +379,20 @@ function Radar({me}){
   }catch{if(!signal.aborted)Msg('Não foi possível localizar esse CEP. Tente outro ou pesquise por cidade.')}
   finally{clearTimeout(timer);if(!signal.aborted)Busy(false)}
  }
- const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
+ const show=link=>demo?Msg('Simulação concluída. Nenhum site foi aberto.'):Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
  const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[]);
  return box({gap:14},label('Radar de shows'),
- box(row,...[false,true].map(v=>btn(v?'Por CEP':'Por cidade',()=>{Near(v);Cep('');reset()},near===v,busy))),
- near?box({gap:10},txt('Ao buscar, a BrasilAPI recebe o CEP. O WAVIA e a Ticketmaster usam uma região aproximada. Você pode usar o CEP de um ponto de referência. Sem GPS.',14,muted),
- field('CEP de referência',cep,v=>{Cep(v);reset()},{maxLength:9,keyboardType:'number-pad',editable:!busy}),
+ box(row,...[false,true].map(v=>btn(v?'Por CEP':'Por cidade',()=>{Near(v);Cep(demo?'00000-000':'');reset()},near===v,busy))),
+ near?box({gap:10},txt(demo?'O CEP fictício usa um ponto fixo em São Paulo. Mude o raio para testar.':'Ao buscar, a BrasilAPI recebe o CEP. O WAVIA e a Ticketmaster usam uma região aproximada. Você pode usar o CEP de um ponto de referência. Sem GPS.',14,muted),
+ field('CEP de referência',cep,v=>{Cep(v);reset()},{maxLength:9,keyboardType:'number-pad',editable:!demo&&!busy}),
  box(row,...radii.map(n=>btn(n+' km',()=>{Km(n);reset()},n===km,busy)))):
  box({gap:8},txt('A busca usa a cidade informada, sem GPS.',14,muted),
  field('Cidade no Brasil',city,v=>{City(v);reset()},{maxLength:70,editable:!busy,onSubmitEditing:search})),
  btn('Buscar shows',search,true,busy||!valid),
  busy&&btn('Cancelar busca',()=>{request.cancel();Busy(false);reset()}),
  !!message&&txt(message,14,gold),
- txt('Agendas oficiais',16,'white',true),
- box(row,...agendas(near?place:city).map(a=>btn(a.name,()=>show(a.url)))),
+ !demo&&txt('Agendas oficiais',16,'white',true),
+ !demo&&box(row,...agendas(near?place:city).map(a=>btn(a.name,()=>show(a.url)))),
  results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,v=>{Q(v);Show(10)}),
  results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
  ...filtered.slice(0,shown).map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
@@ -385,7 +400,7 @@ function Radar({me}){
  e.distanceKm!=null&&txt('Aprox. '+e.distanceKm.toLocaleString('pt-BR')+' km em linha reta',14,muted),
  !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
  ...e.offers.map(o=>btn('Ver em '+o.name,()=>show(o.url),true)),
- !!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))),
+ !demo&&!!e.venue&&btn('Abrir no Google Maps',()=>show(mapsLink(e))))),
  filtered.length>shown&&btn('Mostrar mais eventos',()=>Show(n=>n+10)));
 }
 function Community({me}){
@@ -394,7 +409,7 @@ function Community({me}){
  if(!me.settings.community)return txt('Comunidade desativada. Altere essa opção em Privacidade.');
  return box({gap:12},label('Na sua frequência'),txt('Shows e eventos por bandas, artistas e estilos favoritos. Sem usar GPS.',15,muted),
  !!msg&&txt(msg),...events.map(e=>h(View,{key:e.id,style:pad},label(e.title),txt(e.city+' · '+new Date(e.starts_at).toLocaleString('pt-BR')),txt(e.reasons.join(' · '),16,gold),
- btn('Ver evento',()=>Linking.openURL(e.source_url).catch(()=>S('Não foi possível abrir o evento.')),true))));
+ demo?txt([e.venue,e.offers.map(o=>o.name).join(' • ')].join(' · '),14,muted):btn('Ver evento',()=>Linking.openURL(e.source_url).catch(()=>S('Não foi possível abrir o evento.')),true))));
 }
 
 async function logout(){await db.auth.signOut({scope:'local'})}
@@ -415,11 +430,11 @@ function Privacy({me,update}){
  ...Object.entries(modes).map(([key,v])=>box(pad,txt(v+(me.modes[key]?.enabled?' • ativo':' • desativado')),me.modes[key]?.enabled&&btn('Pausar '+v,()=>update('mode',{...me.modes[key],enabled:false})))),
  btn(me.settings.radar?'Desativar Radar':'Ativar Radar',()=>update('settings',{radar:!me.settings.radar})),txt('Busque por cidade ou use um CEP de referência. Sem GPS.',15,muted),
  label('Bloqueios'),...me.blocked.map(b=>h(View,{key:b.peer},btn('Desbloquear '+b.display_name,()=>update('unblock',{target:b.peer})))),
- btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
+ demo?txt('Bloqueios e denúncias são simulados. Reiniciar apaga toda a sessão.',14,muted):box({gap:12},btn('Sair da conta',logout),label('Excluir minha conta'),txt('A exclusão apaga perfil, preferências, conexões e mensagens de ambos os lados. Denúncias sem vínculo com a conta podem permanecer. A ação é permanente.',14,muted),
  field('Senha atual',pass,P,{secureTextEntry:true}),field('Digite EXCLUIR para confirmar',confirm,C),
- !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR'));
+ !!error&&txt(error,15,gold),btn('Excluir permanentemente',remove,false,busy||!pass||confirm!=='EXCLUIR')));
 }
-function Home({user}){
+function Home({user,restart}){
  const library=useLibraryImport(user);
  const [me,set]=useState(null),[tab,T]=useState('community'),[pair,A]=useState(null),[err,E]=useState(''),[notice,N]=useState(''),[ch,H]=useState('friends'),[refresh,V]=useState(0);
  const [lock]=useState(createLock),seen=useRef(null);
@@ -460,16 +475,24 @@ function Home({user}){
  function open(p){A(p);T('chat')}
  const ready=!!me?.profile;
  const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',privacy:'Privacidade'};
- return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
+ return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),
+ demo&&box(pad,txt('MODO DE TESTE  •  18+',14,gold,true),txt('Dados fictícios. Ative o Radar em Privacidade ou escolha Match e curta Lia. Nada é enviado.',14,muted),btn('Reiniciar teste',restart)),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
  watch&&!!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
- !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
+ !me?box({},btn('Recarregar perfil',()=>update()),!demo&&btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
  tab==='radar'&&me.settings.radar?h(Radar,{me}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
  tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
  box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch,me,ch,open,update,refresh})));
 }
+function Sandbox(){
+ const [run,next]=useState(0);
+ return h(SafeAreaProvider,null,h(Home,{key:run,user:'demo',restart:()=>{demo.reset();next(n=>n+1)}}));
+}
 export default function Wavia(){
+ return demo?h(Sandbox):h(Account);
+}
+function Account(){
  const [user,U]=useState(null),[recover,R]=useState(false),[error,E]=useState('');
  useEffect(()=>{
  const {data:{subscription}}=db.auth.onAuthStateChange((event,session)=>{U(session?.user?.id||null);if(!session)R(false);if(event==='PASSWORD_RECOVERY')R(true)});
@@ -492,4 +515,3 @@ export default function Wavia(){
  return h(SafeAreaProvider,null,!user&&!!error&&txt(error,15,'#662699'),
  user&&!recover?h(Home,{user,key:user}):h(Auth,{key:recover?'reset':'auth',recovery:recover,finish:()=>R(false)}));
 }
-
