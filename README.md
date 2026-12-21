@@ -44,6 +44,10 @@ Os conectores de **YouTube, Spotify, Apple Music e Deezer** estão em validaçã
 
 Consulte os [limites de leitura e requisitos de autenticação](STREAMING.md) antes de testar com contas reais.
 
+## Teste com dados fictícios
+
+Depois de instalar as dependências, execute `npm run demo -- --web` para testar a interface sem uma conta real. Veja o [roteiro da sessão local](docs/demo.md).
+
 ## Desenvolvimento
 
 O aplicativo usa React Native, Expo Router e Supabase. Use Node.js 24 e npm.
