@@ -24,7 +24,7 @@ Abra http://localhost:4173. O bundle `preview/engine.js` é gerado a partir dos 
 
 ## Próxima fase
 
-- Utilizar o feedback da beta para trasladar os padrões de interface ao React Native/Expo (o protótipo Web não é o APK/AAB/IPA).
+- A [beta nativa 0.3.0](native-beta.md) incorpora os principais padrões de interface e um roteiro de teste para 12 convidados. O protótipo Web não é o APK/AAB/IPA.
 - Definir os identificadores de pacote e bundle, criar ambiente de staging isolado, habilitar chaves restritas e verificação de idade real.
 - Gerar builds EAS assinadas para distribuição interna, TestFlight e testes da Play Console após validar os bloqueios de lançamento. A publicação nas lojas ainda não ocorreu.
 

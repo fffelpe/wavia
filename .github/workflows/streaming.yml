@@ -24,6 +24,11 @@ jobs:
       - run: npm run typecheck
       - run: npx expo lint
       - run: npx expo export --platform android --platform ios --platform web --max-workers 2
+      - name: Export beta without live service connections
+        env:
+          WAVIA_APP_VARIANT: beta
+          EXPO_PUBLIC_WAVIA_BETA: "1"
+        run: npx expo export --platform android --platform ios --platform web --max-workers 2 --output-dir dist/beta
   affinity:
     runs-on: ubuntu-latest
     timeout-minutes: 5
