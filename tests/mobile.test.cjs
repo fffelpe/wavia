@@ -96,7 +96,7 @@ test('nearby shows honor radius, provider domains, dates and partial outages',as
  assert.deepEqual(feed,['https://catalog.invalid/eventim',{}]);
  assert.deepEqual(r.sources.map(x=>x.status),['ok','ok','error']);
  assert.equal(r.events.length,1);
- assert.equal(r.events[0].distanceKm,1.1);assert.equal(r.events[0].position,undefined);
+ assert.equal(r.events[0].distanceKm,1.1);assert.equal(r.events[0].position,undefined);assert.deepEqual(r.events[0].venuePosition,{lat:-23.56,lon:-46.63});
 });
 test('two providers for one show keep both links, different performances stay separate',async()=>{
  const {events}=await discover('sao paulo',null,{EVENTIM_FEED_URL:'https://catalog.invalid/ev2',INGRESSO_FEED_URL:'https://catalog.invalid/ig2'},async url=>{
@@ -144,4 +144,47 @@ test('gateway validates each area and never forwards the session to ticket provi
   global.fetch=original;
   if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;
  }
+});
+
+const {locateDevice,venuePins,pinRegion,directionsLink}=require('../src/streaming/geo-engine.js');
+test('GPS is opt-in, foreground only and yields rounded coordinates',async()=>{
+ const calls=[];
+ const location={
+  Accuracy:{Balanced:3},
+  requestForegroundPermissionsAsync:async()=>{calls.push('permission');return {status:'granted'}},
+  hasServicesEnabledAsync:async()=>{calls.push('services');return true},
+  getCurrentPositionAsync:async opts=>{calls.push(opts);return {coords:{latitude:-23.5511695,longitude:-46.6340198,accuracy:8}}}
+ };
+ assert.deepEqual(await locateDevice(location,10),{origin:region,city:''});
+ assert.deepEqual(calls,['permission','services',{accuracy:3}]);
+ const denied={...location,requestForegroundPermissionsAsync:async()=>({status:'denied'}),getCurrentPositionAsync:()=>assert.fail()};
+ await assert.rejects(locateDevice(denied,10),/permission/);
+ await assert.rejects(locateDevice({...location,hasServicesEnabledAsync:async()=>false,getCurrentPositionAsync:()=>assert.fail()},10),/services/);
+ await assert.rejects(locateDevice({...location,getCurrentPositionAsync:async()=>({coords:{latitude:40,longitude:-70}})},10),/region/);
+ const controller=new AbortController();
+ await assert.rejects(locateDevice({...location,requestForegroundPermissionsAsync:async()=>{controller.abort();return {status:'granted'}},hasServicesEnabledAsync:()=>assert.fail()},10,controller.signal),/cancelled/);
+});
+test('public event map pins and directions never require a user location',()=>{
+ const pin={...event,id:'show-1',venuePosition:{lat:-23.56,lon:-46.63}};
+ const pins=venuePins([pin,{...event,id:'show-2',position:{lat:-22,lon:-43}},{...event,id:'show-3',venuePosition:{lat:null,lon:1}}]);
+ assert.deepEqual(pins,[{id:'show-1',title:'Chic',venue:'Casa & Som',latitude:-23.56,longitude:-46.63}]);
+ assert.deepEqual(pinRegion(pins),{latitude:-23.56,longitude:-46.63,latitudeDelta:0.025,longitudeDelta:0.025});
+ assert.equal(pinRegion([]),null);
+ const d=new URL(directionsLink(pin));
+ assert.equal(d.pathname,'/maps/dir/');
+ assert.equal(d.searchParams.get('destination'),'-23.56,-46.63');
+ assert.equal(d.searchParams.has('origin'),false);
+ assert.equal(new URL(directionsLink(event)).searchParams.get('destination'),'Casa & Som, São Paulo, Brasil');
+ const merged=eventList([event,pin],'São Paulo','',[],[]);
+ assert.equal(merged.length,1);assert.deepEqual(merged[0].venuePosition,pin.venuePosition);
+});
+test('native location configuration forbids background and motion access',()=>{
+ const config=require('../app.json').expo;
+ const plugin=config.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-location')[1];
+ assert.ok(config.android.blockedPermissions.includes('android.permission.ACCESS_BACKGROUND_LOCATION'));
+ assert.ok(!config.android.blockedPermissions.includes('android.permission.ACCESS_COARSE_LOCATION'));
+ assert.equal(plugin.isIosBackgroundLocationEnabled,false);
+ assert.equal(plugin.isAndroidForegroundServiceEnabled,false);
+ assert.equal(plugin.locationAlwaysAndWhenInUsePermission,false);
+ assert.equal(plugin.motionUsagePermission,false);
 });

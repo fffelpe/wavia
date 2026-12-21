@@ -25,13 +25,13 @@ Prévias ilustrativas com dados simulados. Toque em uma tela para ampliar.
 | [Comunidade](docs/images/comunidade.svg) | [Biblioteca](docs/images/biblioteca.svg) | [Sintonia](docs/images/sintonia.svg) | [Radar](docs/images/radar.svg) |
 |:---:|:---:|:---:|:---:|
 | [![Eventos sugeridos por estilo](docs/images/comunidade.svg)](docs/images/comunidade.svg) | [![Busca de artistas e favoritos](docs/images/biblioteca.svg)](docs/images/biblioteca.svg) | [![Afinidade e interesses em comum](docs/images/sintonia.svg)](docs/images/sintonia.svg) | [![Conceito de busca de shows por cidade](docs/images/radar.svg)](docs/images/radar.svg) |
-| Eventos que combinam com seu gosto | Artistas, álbuns e faixas favoritos | Afinidade para amizade ou namoro | Busca por cidade ou CEP de referência |
+| Eventos que combinam com seu gosto | Artistas, álbuns e faixas favoritos | Afinidade para amizade ou namoro | Busca por cidade, CEP ou localização autorizada |
 
 ## Privacidade
 
 - A Comunidade começa ativa. Amizades e Namoro são opcionais e têm preferências próprias.
 - A data de nascimento é privada. O aplicativo exige idade mínima de 18 anos.
-- O Radar começa desativado. Para pesquisar por cidade, ative-o em Privacidade. A busca por cidade ou por CEP de referência não solicita GPS. Consulte as [fontes e limites do Radar](docs/radar.md). A abertura do Google Maps é opcional.
+- O Radar começa desativado. Para pesquisar por cidade, ative-o em Privacidade. A busca por cidade ou CEP de referência não solicita GPS. O modo Minha localização é opcional e usa somente uma posição aproximada durante a busca. Consulte as [fontes e limites do Radar](docs/radar.md). A abertura do Google Maps é opcional.
 - O app permite bloquear e denunciar perfis. A conversa fica disponível após o interesse mútuo.
 
 ## Música e afinidade

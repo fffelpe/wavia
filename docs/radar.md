@@ -5,7 +5,8 @@ O Radar começa desligado. As agendas oficiais abrem no navegador por escolha do
 ## Como pesquisar
 
 - Por cidade, o app combina os eventos locais da Comunidade e as bilheterias habilitadas. A Ticketmaster recebe a cidade.
-- Por distância, o app consulta o CEP informado na [BrasilAPI](https://brasilapi.com.br/docs) depois do toque em Buscar shows. Não consulta o GPS. O servidor recebe coordenadas arredondadas a duas casas decimais e o raio no cabeçalho X-Radar-Area. A Ticketmaster recebe um geohash desse ponto. Os catálogos parceiros não recebem dados de localização. Não registrar cabeçalhos, URLs ou corpos em logs.
+- Por distância, o app consulta o CEP informado na [BrasilAPI](https://brasilapi.com.br/docs) depois do toque em Buscar shows. Esse modo não consulta o GPS. O servidor recebe coordenadas arredondadas a duas casas decimais e o raio no cabeçalho X-Radar-Area. A Ticketmaster recebe um geohash desse ponto. Os catálogos parceiros não recebem dados de localização. Não registrar cabeçalhos, URLs ou corpos em logs.
+- Por Minha localização, a consulta começa apenas ao tocar em Buscar shows; o Expo pede permissão em primeiro plano e lê uma posição única. O dispositivo arredonda as coordenadas a duas casas decimais antes de enviá-las pelo mesmo cabeçalho. Se a permissão for negada, a localização estiver indisponível ou estiver fora da região brasileira atendida, o usuário pode buscar por cidade ou CEP. Nenhuma coordenada do usuário é gravada no perfil ou exibida no mapa.
 - Os raios de 5, 10, 25 e 50 km usam distância em linha reta a partir do ponto aproximado. As coordenadas de um CEP podem ser imprecisas. Eventos sem coordenadas e a agenda local sem georreferenciamento ficam disponíveis na busca por cidade.
 - O aparelho prioriza artistas e gêneros favoritos, depois distância e data. Mesmo título, cidade, casa e horário formam um cartão com links distintos. Uma fonte indisponível não elimina as outras.
 
@@ -22,3 +23,29 @@ Use EVENTIM_FEED_URL e INGRESSO_FEED_URL para endereços HTTPS confiáveis de ca
 ```
 
 A data e a hora representam o horário local do evento. O identificador deve ser exclusivo por sessão. O link deve apontar para o domínio oficial da respectiva bilheteria. Remover do catálogo eventos encerrados ou alterados. Antes de liberar, testar com fontes autorizadas, CEP sem coordenadas, falhas parciais, duplicatas e aparelhos Android e iOS.
+
+
+## WAVIA Geo Engine — primeira etapa
+
+O módulo `src/streaming/geo-engine.js` concentra a obtenção opcional da localização, os pontos públicos dos eventos e os links de trajetos. O aplicativo mantém a descoberta por cidade e CEP. O gateway retorna `venuePosition` apenas para coordenadas válidas recebidas das fontes de eventos: não retorna o ponto de pesquisa. Eventos sem posição continuam disponíveis na lista quando pesquisados por cidade.
+
+O mapa nativo usa Google Maps em Android e iOS por meio de react-native-maps. Ele exibe até 100 locais de eventos filtrados; não há marcadores de usuários nem botão de localização no mapa. Na web ou sem chave configurada para o SDK, a listagem e os botões externos continuam funcionando. O botão Como chegar abre um link universal do Google Maps sem origem (o Google Maps solicita a localização conforme sua própria configuração), sem enviar as coordenadas do usuário do WAVIA.
+
+### Configuração do Google Cloud
+
+1. Crie/selecione um projeto próprio do WAVIA, habilite faturamento e defina alertas de orçamento e limites de uso.
+2. Habilite **Maps SDK for Android** e **Maps SDK for iOS**.
+3. Defina identificadores de aplicativo estáveis em `app.json` (android.package e ios.bundleIdentifier) antes de configurar as chaves e assinaturas. Não publique com identificadores de teste.
+4. Crie duas chaves de SDK: Android, restrita ao pacote e SHA-1 de cada assinatura autorizada; iOS, restrita ao Bundle ID. Restrinja também a API permitida a cada SDK. Use ambientes de teste e produção separados.
+5. Defina `WAVIA_MAPS_ANDROID` e `WAVIA_MAPS_IOS` no ambiente de build (ou em .env local ignorado pelo Git). O app.config.js injeta somente as chaves necessárias no SDK; elas são públicas no binário, por isso as restrições são indispensáveis. Não reutilize chaves REST de servidor.
+6. Gere um development build e teste em Android e iOS. Verifique a atribuição do Google no mapa e teste sem chave, permissão negada, localização desligada, cancelamento e busca manual. Configure EXPO_PUBLIC_STREAM_ORIGIN e as fontes autorizadas no gateway de staging, sem usar dados de produção.
+
+Referências: [Expo Location SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/), [React Native Maps SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/), [segurança de chaves Google Maps](https://developers.google.com/maps/api-security-best-practices?hl=pt-br).
+
+### Etapas futuras
+
+- Migrar consultas geográficas de eventos para PostGIS, com índices espaciais; validar políticas de acesso e proveniência de coordenadas. A primeira etapa usa a busca já disponível no gateway.
+- Avaliar Places API (New) e Geocoding para locais sem coordenadas. Armazenar apenas identificadores e dados autorizados pelos termos, sem cache indiscriminado.
+- Implementar compatibilidade por distância aproximada para amizades e namoro somente quando os dois usuários optarem, com proteção contra triangulação. Nunca revelar a localização de pessoas em um mapa.
+- Definir funcionalidades gratuitas e pagas sem condicionar controles de segurança e privacidade ao pagamento; implementar direitos de acesso e validação de compras no servidor.
+- Reforçar a verificação de idade 18+ antes do lançamento, além da data de nascimento declarada. Definir método, tratamento mínimo de dados e validação no servidor; não armazenar documentos de identidade sem necessidade.

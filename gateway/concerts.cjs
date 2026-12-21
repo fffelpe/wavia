@@ -93,10 +93,11 @@ async function discover(city,origin,env,request=fetch,now=new Date()){
   try{
    const rows=(await load()).flatMap(({position,...row})=>{
     if(row.starts_at.slice(0,10)<today)return [];
-    if(!origin)return key(row.city)===key(city)?[row]:[];
+    const publicRow=position?{...row,venuePosition:position}:row;
+    if(!origin)return key(row.city)===key(city)?[publicRow]:[];
     if(!position)return [];
     const km=distance(origin,position);
-    return km<=origin.km?[{...row,distanceKm:+km.toFixed(1)}]:[];
+    return km<=origin.km?[{...publicRow,distanceKm:+km.toFixed(1)}]:[];
    }).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).slice(0,100);
    return {provider,status:'ok',rows};
   }catch{return {provider,status:'error',rows:[]}}
