@@ -1,0 +1,25 @@
+name: WAVIA streaming
+on:
+  push:
+    branches: [codex/wavia-streaming-03]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node tests.cjs
+      - run: node --test tests/*.test.cjs
+        if: hashFiles('tests/*.test.cjs') != ''
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+      - run: npx expo export --platform android --platform ios --max-workers 2
