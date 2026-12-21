@@ -123,6 +123,7 @@ test('gateway validates each area and never forwards the session to ticket provi
  let calls=0;
  global.fetch=async(url,opts)=>{
   if(String(url).includes('/auth/v1/user'))return Response.json({id:'member'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json({age_status:'verified',plan:'free',radar_enabled:true});
   calls++;
   assert.equal(opts.headers?.Authorization,undefined);
   return Response.json({_embedded:{events:[{id:'1',name:'Concert',url:'https://www.ticketmaster.com.br/event/a',
@@ -187,4 +188,48 @@ test('native location configuration forbids background and motion access',()=>{
  assert.equal(plugin.isAndroidForegroundServiceEnabled,false);
  assert.equal(plugin.locationAlwaysAndWhenInUsePermission,false);
  assert.equal(plugin.motionUsagePermission,false);
+});
+
+test('Free and Premium rights require age verification; invalid data fails closed',()=>{
+ const {validAccess,isVerified,isPremium,radiusAllowed}=require('../src/streaming/access.js');
+ const free={age_status:'verified',plan:'free',radar_enabled:true};
+ assert.equal(isVerified(free),true);
+ assert.equal(isPremium(free),false);
+ assert.equal(radiusAllowed(free,10),true);
+ assert.equal(radiusAllowed(free,25),false);
+ assert.equal(radiusAllowed({...free,plan:'premium'},50),true);
+ assert.equal(radiusAllowed({...free,age_status:'pending',plan:'premium'},5),false);
+ assert.equal(!!validAccess({...free,age_status:'pending'}),false);
+ assert.equal(isVerified(null),false);
+});
+test('gateway denies unverified, disabled radar and unpaid extended radius before provider calls',async()=>{
+ const {handle}=require('../gateway/server.cjs');
+ const original=global.fetch;
+ let state={age_status:'pending',plan:'free',radar_enabled:false},calls=0;
+ global.fetch=async url=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'access-test'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json(state);
+  calls++;return Response.json({page:{totalElements:0}});
+ };
+ async function run(km){
+  const res={setHeader(){},end(body){this.body=JSON.parse(body)}};
+  await handle({url:'/events',method:'POST',headers:{authorization:'Bearer account','x-radar-area':'-23.55,-46.63,'+km}},res);
+  return res;
+ }
+ const prev=process.env.TICKETMASTER_API_KEY;
+ process.env.TICKETMASTER_API_KEY='test';
+ try {
+  assert.equal((await run(5)).statusCode,403);
+  state={age_status:'verified',plan:'free',radar_enabled:false};
+  assert.equal((await run(5)).statusCode,403);
+  state.radar_enabled=true;
+  assert.equal((await run(25)).body.code,'premium_required');
+  assert.equal(calls,0);
+  state.plan='premium';
+  assert.equal((await run(25)).statusCode,200);
+  assert.equal(calls,1);
+ }finally{
+  global.fetch=original;
+  if(prev===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=prev;
+ }
 });

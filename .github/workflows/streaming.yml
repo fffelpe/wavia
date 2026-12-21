@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, codex/wavia-streaming-03, codex/wavia-mobile-validation]
   pull_request:
-    branches: [main]
+    branches: [main, codex/wavia-geo-engine]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,3 +40,4 @@ jobs:
           pg_ctl -D "$dir/data" -o "-k $dir -h ''" -w start
           trap 'pg_ctl -D "$dir/data" -m fast -w stop' EXIT
           psql -h "$dir" -d postgres -X -v ON_ERROR_STOP=1 -f tests/affinity.sql
+          psql -h "$dir" -d postgres -X -v ON_ERROR_STOP=1 -f tests/access.sql

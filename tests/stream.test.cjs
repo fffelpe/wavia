@@ -48,7 +48,7 @@ test('gateway binds one-time collection to authenticated user and ticket',async(
  Object.assign(process.env,{STREAM_ORIGIN:'https://example.org',YOUTUBE_CLIENT_ID:'id',YOUTUBE_CLIENT_SECRET:'secret'});
  const {handle}=require('../gateway/server.cjs');
  const original=global.fetch;
- global.fetch=async url=>String(url).includes('supabase.co')?ok({id:'user'}):String(url).includes('oauth2')?ok({access_token:'token'}):ok({items:[]});
+ global.fetch=async url=>String(url).includes('/rest/v1/rpc/wavia_access_status')?ok({age_status:'verified',plan:'free',radar_enabled:true}):String(url).includes('supabase.co')?ok({id:'user'}):String(url).includes('oauth2')?ok({access_token:'token'}):ok({items:[]});
  const call=async(url,method='POST',ticket)=>{
   const res={setHeader(){},writeHead(status,h){this.statusCode=status;this.location=h.Location},end(body){this.body=body&&JSON.parse(body)}};
   await handle({url,method,headers:{authorization:'Bearer user','x-ticket':ticket}},res);return res;

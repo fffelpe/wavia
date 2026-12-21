@@ -77,3 +77,7 @@ npm run lint
 ```
 
 Os testes locais usam respostas simuladas. A [validação no GitHub Actions](.github/workflows/streaming.yml) também exporta os pacotes JavaScript para Android e iOS.
+
+## Planos e verificação de idade
+
+A próxima etapa de pré-lançamento estabelece o controle de acesso 18+, Free e Premium no servidor. Consulte [Planos e acesso 18+](docs/access.md). Nenhuma cobrança real ou confirmação externa de idade está habilitada nesta etapa.
