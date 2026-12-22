@@ -1,3 +1,4 @@
+import { handleBetaApplication } from './beta-signup.js';
 // Cloudflare Worker: WAVIA beta Turso connectivity only.
 // No social data endpoints are exposed until authentication and age gates exist.
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -17,6 +18,21 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/health' && request.method === 'GET') {
       return json({ service: 'wavia-beta-api', status: 'running' });
+    }
+    if (url.pathname === '/beta/apply') {
+      const origin = request.headers.get('origin');
+      if (!env.WAVIA_BETA_ORIGIN || origin !== env.WAVIA_BETA_ORIGIN) return json({ error: 'forbidden' }, 403);
+      const cors = {
+        'access-control-allow-origin': env.WAVIA_BETA_ORIGIN,
+        'access-control-allow-methods': 'POST, OPTIONS',
+        'access-control-allow-headers': 'content-type',
+        'vary': 'Origin',
+      };
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      const result = await handleBetaApplication(request, env);
+      const headers = new Headers(result.headers);
+      for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+      return new Response(result.body, { status: result.status, headers });
     }
     if (url.pathname !== '/internal/db-check') return json({ error: 'not_found' }, 404);
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
