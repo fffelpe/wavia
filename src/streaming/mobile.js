@@ -1,10 +1,10 @@
 const {venuePosition}=require('./geo-engine');
-const {key,uniqueLabels,preferences,eventAffinity,orderEvents}=require('./recommendations');
+const {similarShows,key,uniqueLabels,preferences,eventAffinity,orderEvents}=require('./recommendations');
 function layout(width,fontScale=1){
  const compact=width<380 || fontScale>1.25;
  return {padding:compact?12:width>=768?32:18,gap:compact?12:16,maxWidth:width>=900?840:680};
 }
-function eventList(events,city,query,favorites,genres,sort='recommended'){
+function eventList(events,city,query,favorites,genres,sort='recommended',reference=null){
  const prefs=preferences(favorites,genres);
  const seen=new Map();
  const arr=v=>Array.isArray(v)?v:[];
@@ -13,7 +13,7 @@ function eventList(events,city,query,favorites,genres,sort='recommended'){
  for(const e of arr(events)){
   if(!key(e?.title)||!safeLink(e.source_url)||!key(e.city)||typeof e.starts_at!=='string'||!Number.isFinite(Date.parse(e.starts_at)))continue;
   if(city&&key(e.city)!==key(city))continue;
-  const id=[key(e.title),key(e.city),key(e.venue),e.starts_at].join('|');
+  const id=JSON.stringify([key(e.title),key(e.city),key(e.venue),e.starts_at,!!e.dateOnly]);
   const prev=seen.get(id);
   const artists=uniqueLabels([...arr(prev?.artists),...arr(e.artists)]);
   const genres=uniqueLabels([...arr(prev?.genres),...arr(e.genres)]);
@@ -28,7 +28,7 @@ function eventList(events,city,query,favorites,genres,sort='recommended'){
  }
  const rows=[...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
   .map(e=>({...e,...eventAffinity(e,prefs)}));
- return orderEvents(rows,sort);
+ return reference?similarShows(rows,reference,sort):orderEvents(rows,sort);
 }
 function mapsLink(e){
  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([e.venue,e.city,'Brasil'].filter(Boolean).join(', '));

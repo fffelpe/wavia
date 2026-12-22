@@ -360,3 +360,57 @@ test('genre family taxonomy in the SQL migration stays aligned with event recomm
  for(const [family,genres] of Object.entries(families))for(const genre of genres)
   assert.ok(sql.includes("('"+genre+"','"+family+"')"),genre);
 });
+
+test('similar shows use only typed signals from the active search, without editing favorites',()=>{
+ const seed={...event,id:'a',genres:['Deep House']};
+ const other=(id,artists,genres,distanceKm)=>({...event,id,title:id,source_url:'https://example.org/'+id,artists,genres,distanceKm});
+ const items=[seed,other('band',['Chíc'],[],12),other('genre',[],['deep house'],9),
+  other('related',[],['Soulful House'],1),{...other('weak',[],[],0),reasons:['Chic']},
+  other('wrong type',['Deep House'],['Chic'],0),{...other('far',['Chic'],[],0),city:'Recife'}];
+ const fav=Object.freeze([{kind:'artist',label:'Deep House'}]);
+ const run=(sort,ref)=>eventList(items,'São Paulo','',fav,[],sort,ref);
+ const ref=run().find(x=>x.id==='a');
+ const matches=run('recommended',ref);
+ assert.deepEqual(matches.map(x=>x.id),['band','genre','related']);
+ assert.deepEqual(matches.map(x=>x.reasons[0]),['Mesmo artista: Chíc','Mesmo gênero: deep house','Estilo relacionado: House']);
+ assert.deepEqual(run('nearby',ref).map(x=>x.id),['related','genre','band']);
+ assert.deepEqual(run().map(x=>x.id).sort(),['a','band','genre','related','weak','wrong type']);
+ assert.deepEqual(run('recommended',{}),[]);
+});
+
+test('area headers admit only rounded decimal coordinates and supported radii',()=>{
+ const {parseArea}=require('../src/streaming/area');
+ assert.deepEqual(parseArea('-23.55,-46.63,10'),region);
+ for(const header of ['-23.552,-46.63,10','-23,-46.1234,5','-23,-46,1e1','0x0,-46,5','-23,-46,0','-23,-46,5,10',null,[]])
+  assert.equal(parseArea(header),null);
+});
+
+test('stale or inaccurate GPS fixes cannot silently move the search or the social region',async()=>{
+ const {locateRegion}=require('../src/streaming/geo-engine');
+ const gps=(accuracy,timestamp=Date.now())=>({Accuracy:{Balanced:3},requestForegroundPermissionsAsync:async()=>({status:'granted'}),
+  hasServicesEnabledAsync:async()=>true,getCurrentPositionAsync:async()=>({timestamp,coords:{latitude:-23.55,longitude:-46.63,accuracy}})});
+ await assert.rejects(locateDevice(gps(2501),5),/accuracy/);
+ await assert.rejects(locateDevice(gps(5,Date.now()-121000),5),/stale/);
+ await assert.rejects(locateRegion(gps(5001)),/accuracy/);
+ await assert.rejects(locateRegion(gps(10,Date.now()+60000)),/stale/);
+ assert.deepEqual(await locateDevice(gps(2501),10),{origin:region,city:''});
+ await assert.rejects(locateDevice({},999),/region/);
+});
+
+test('invalid or cancelled CEP lookups never start a request',async()=>{
+ const controller=new AbortController();controller.abort();
+ await assert.rejects(locate('01001000',10,controller.signal,()=>assert.fail()),/cancelled/);
+ await assert.rejects(locate('01001000',999,null,()=>assert.fail()),/cep/);
+});
+
+test('Ticketmaster proximity searches do not retain a location key in the shared cache',async()=>{
+ let calls=0;
+ const request=async()=>{calls++;return Response.json({page:{totalElements:0}})};
+ for(let i=0;i<2;i++)await concerts(null,'test',request,region);
+ assert.equal(calls,2);
+});
+
+test('missing time does not merge into a confirmed midnight show',()=>{
+ const midnight={...event,starts_at:'2031-01-01T00:00:00'};
+ assert.equal(eventList([midnight,{...midnight,dateOnly:true}],'','',[],[]).length,2);
+});

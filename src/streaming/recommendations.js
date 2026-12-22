@@ -39,6 +39,21 @@ function eventAffinity(event,prefs){
   genres.length?40+Math.min(14,genres.length*3):styles.length?15+Math.min(4,styles.length):legacy.length?5:0;
  return {rank,reasons};
 }
+// A temporary, explicit reference. Never infer similarity from the venue or city.
+function similarShows(rows,reference,sort='recommended'){
+ const prefs=preferences(list(reference.artists).map(label=>({kind:'artist',label})),reference.genres);
+ const matches=[];
+ for(const row of rows){
+  if(row.starts_at===reference.starts_at && !!row.dateOnly===!!reference.dateOnly &&
+     ['title','city','venue'].every(k=>key(row[k])===key(reference[k])))continue;
+  const match=eventAffinity({artists:row.artists,genres:row.genres},prefs);
+  if(!match.rank)continue;
+  const reasons=match.reasons.map(r=>r.replace(/^Artista favorito:/,'Mesmo artista:').replace(/^Gênero favorito:/,'Mesmo gênero:'));
+  // A profile match breaks ties within the same similarity score.
+  matches.push({...row,reasons,rank:match.rank*100+row.rank});
+ }
+ return orderEvents(matches,sort);
+}
 const km=row=>typeof row.distanceKm==='number'&&Number.isFinite(row.distanceKm)&&row.distanceKm>=0?row.distanceKm:Infinity;
 const byDistance=(a,b)=>km(a)===km(b)?0:km(a)-km(b);
 const byDate=(a,b)=>a.starts_at.localeCompare(b.starts_at);
@@ -50,4 +65,4 @@ function orderEvents(rows,sort='recommended'){
    b.rank-a.rank||byDistance(a,b)||stable();
  });
 }
-module.exports={key,families,familyByGenre,uniqueLabels,preferences,eventAffinity,orderEvents};
+module.exports={similarShows,key,families,familyByGenre,uniqueLabels,preferences,eventAffinity,orderEvents};

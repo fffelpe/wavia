@@ -10,6 +10,7 @@ Os resultados de eventos autorizados são processados no dispositivo. O algoritm
 - A taxonomia inicial cobre House, Techno, Jazz, Rock, Soul, Hip-hop, Samba e Música brasileira. Os demais gêneros ainda podem coincidir exatamente. Ela é deliberadamente conservadora; não é uma classificação completa de música.
 - Cartões duplicados mesclam artistas, gêneros e links das fontes; metadados repetidos não aumentam a pontuação. Eventos com horários diferentes permanecem separados.
 - O usuário pode escolher **Para você**, **Em breve**, ou **Mais próximos** (nas consultas por CEP/GPS). Eventos sem distância não são apresentados como próximos. Sem favoritos, usa distância quando disponível e data.
+- **Ver shows parecidos** compara os artistas e gêneros de um evento com os demais resultados da busca atual. Prioriza o mesmo artista, depois o mesmo gênero e depois uma família relacionada. Os favoritos desempatam sugestões com a mesma pontuação de semelhança. A comparação não usa motivos sem tipo, não faz novas consultas e termina ao voltar à lista ou mudar a busca.
 - A Comunidade aplica a mesma classificação aos eventos retornados pela RPC existente. Não solicita GPS. Não altera a cobertura das fontes.
 
 ## Amizades e Dating
