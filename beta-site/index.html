@@ -11,15 +11,16 @@
 <p><small>Comunidade disponível após aprovação e verificação de idade. Dating e Radar começam desativados. Localização somente com permissão.</small></p></main>
 <script>
 'use strict';
-// Set SITE_KEY to the PUBLIC Cloudflare Turnstile site key only after privacy contact and WAF are configured.
-const SITE_KEY = '';
+// Public Turnstile site key. Signup remains disabled until backend and privacy review.
+const SITE_KEY = '0x4AAAAAAG7ez9OeXiuDUhpO';
+const SIGNUPS_OPEN = false;
 const API = 'https://wavia-beta-api.felipemedia.workers.dev/beta/apply';
 const form = document.getElementById('signup'), button = document.getElementById('send'), status = document.getElementById('status');
 let widgetId;
 window.onTurnstileReady = function(){
  if (!SITE_KEY) return;
- widgetId = turnstile.render('#challenge', {sitekey:SITE_KEY, callback:()=>{button.disabled=false;}, 'expired-callback':()=>{button.disabled=true;}});
- button.textContent='Solicitar participação';
+ widgetId = turnstile.render('#challenge', {sitekey:SITE_KEY, callback:()=>{button.disabled=!SIGNUPS_OPEN;}, 'expired-callback':()=>{button.disabled=true;}});
+ if (SIGNUPS_OPEN) button.textContent='Solicitar participação';
 };
 if (SITE_KEY) {
  const script=document.createElement('script');
@@ -28,7 +29,7 @@ if (SITE_KEY) {
 }
 form.addEventListener('submit',async event=>{
  event.preventDefault();
- if (!SITE_KEY || widgetId===undefined || button.disabled) return;
+ if (!SIGNUPS_OPEN || !SITE_KEY || widgetId===undefined || button.disabled) return;
  button.disabled=true;status.textContent='Enviando inscrição...';
  try{
   const res=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:form.email.value,privacyConsent:document.getElementById('consent').checked,turnstileToken:turnstile.getResponse(widgetId)})});
