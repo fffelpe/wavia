@@ -46,8 +46,8 @@ export default function BetaEntry(){
   },[origin]);
   useEffect(()=>{
     if(origin!==beta)return;
-    void run('status');
-    return ()=>{active.current?.abort();active.current=null};
+    const initial=setTimeout(()=>{void run('status')},0);
+    return ()=>{clearTimeout(initial);active.current?.abort();active.current=null};
   },[origin,run]);
   useEffect(()=>{
     if(status!=='verified')return;
