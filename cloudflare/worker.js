@@ -42,7 +42,7 @@ export default {
           method: 'POST',
           headers: { authorization: `Bearer ${env.TURSO_AUTH_TOKEN}`, 'content-type': 'application/json' },
           body: JSON.stringify({ requests: [{ type: 'execute', stmt: { sql: 'SELECT 1 AS ok' } }, { type: 'close' }] }),
-          signal: controller.signal,
+          signal: controller.signal, redirect: 'error',
         });
       } finally { clearTimeout(timeout); }
       if (!response.ok) return json({ status: 'database_unavailable' }, 503);
