@@ -1,0 +1,8 @@
+name = "wavia-beta-api"
+main = "worker.js"
+compatibility_date = "2026-12-21"
+
+[vars]
+WAVIA_ENV = "beta"
+# Configure TURSO_DATABASE_URL, TURSO_AUTH_TOKEN and WAVIA_HEALTHCHECK_TOKEN
+# as Worker secrets in the Cloudflare dashboard. Never commit their values.
