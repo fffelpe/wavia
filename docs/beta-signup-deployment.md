@@ -1,25 +1,15 @@
-# WAVIA Beta — inscrição (ainda não publicada)
+# WAVIA Beta — inscrição fechada por padrão
 
-## Status
-Implementado apenas o módulo de recebimento de inscrição `cloudflare/beta-signup.js`. **Não está conectado ao Worker atual, ao Pages nem a um formulário.** Não liberar inscrições reais antes de testes e publicação de política de privacidade.
+A rota `POST /beta/apply` coleta uma solicitação, não cria conta nem libera qualquer função do app. Está desativada até aprovação do lançamento, configuração e homologação.
 
-## Banco
-Executar `turso/002_beta_signup.sql` após `turso/schema.sql` no SQL console do banco beta.
+## Preparar apenas no ambiente de beta
 
-## Secrets do Worker (nunca no Pages)
-- `WAVIA_EMAIL_PEPPER`: segredo aleatório exclusivo para calcular hash de e-mails.
-- `WAVIA_EMAIL_AES_KEY`: chave aleatória AES-256 em Base64 (32 bytes antes de codificar).
-- `TURNSTILE_SECRET_KEY`: segredo do widget Turnstile configurado para `teste.joinwavia.social`.
-- `WAVIA_BETA_ORIGIN`: `https://teste.joinwavia.social`.
-- Manter `WAVIA_ENV=beta`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`.
+1. No banco Turso dedicado ao beta, aplique `turso/schema.sql`, `turso/002_beta_signup.sql` e `turso/003_beta_signup_atomic.sql`, nessa ordem. Antes de abrir, confira se registros antigos em `beta_applicants` têm um contato correspondente; nenhuma migração elimina registros automaticamente.
+2. Use o Worker `wavia-beta-api` com `WAVIA_ENV=beta`, `WAVIA_BETA_ORIGIN=https://teste.joinwavia.social` e os segredos `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `WAVIA_EMAIL_PEPPER`, `WAVIA_EMAIL_AES_KEY` (32 bytes em Base64) e `TURNSTILE_SECRET_KEY`. Não inclua segredos no site ou no GitHub.
+3. Na Cloudflare, vincule **somente** o caminho de inscrição no host do beta ao Worker (requisição de mesma origem, sem CORS). O host institucional não usa API de inscrição. O formulário futuro deve usar um widget Turnstile vinculado ao host de teste, com ação `beta_signup`, e enviar `email`, `turnstileToken` e `privacyConsent` como JSON. Turnstile verifica a interação, não a idade.
+4. Mantenha `WAVIA_BETA_SIGNUP_ENABLED` ausente ou `false`. Antes de mudar para `true`, publique o aviso de privacidade, defina retenção e exclusão, configure proteção contra abuso e teste com dados fictícios na infraestrutura real. A fila tem até 200 pendências; isso não é o limite da turma.
+5. Homologue uma turma fechada: aprovação manual de até 12 pessoas, verificação 18+ hospedada sem documentos no WAVIA, acesso por 7 dias com revogação, e feedback de 1 a 5 estrelas com comentário. Esses fluxos **não** são implementados por esta rota. Não convide usuários enquanto os [critérios de liberação](beta-security-release-gate.md) estiverem pendentes.
 
-## Antes de liberar
-1. Integrar `handleBetaApplication` ao Worker atual na rota POST `/beta/apply` e configurar CORS restrito à origem de testes (sem permitir outras origens).
-2. Criar formulário com Turnstile, checkbox de consentimento e aviso de retenção e exclusão.
-3. Configurar limitação de taxa/WAF na Cloudflare; Turnstile sozinho não substitui proteção contra abuso.
-4. Implementar revisão administrativa autenticada e auditável. **Inscrição não equivale a aprovação**; apenas 12 contas aprovadas poderão usar a beta.
-5. Testar simultaneidade, e-mails duplicados, falha de gravação do contato, indisponibilidade do Turso e do Turnstile; corrigir possíveis inscrições sem contato antes do lançamento.
-6. Integrar provedor hospedado de verificação 18+, sem receber documentos, antes de habilitar qualquer função social.
-7. Confirmar limites gratuitos de todos os serviços.
+## Validação local
 
-**Segurança:** este módulo não implementa autenticação de usuário nem controle de idade. Não publicar a API social a partir dele.
+`node --test tests/beta-intake.test.cjs` exercita a rota com SQLite em memória, respostas simuladas do Turso e do Turnstile, e sem dados pessoais. Não comprova a configuração dos serviços em produção.

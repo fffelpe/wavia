@@ -1,6 +1,6 @@
 # WAVIA beta — Worker e Turso
 
-Este Worker oferece **somente teste de conectividade**, não uma API social. Não habilite testadores ainda.
+Este Worker oferece teste de conectividade e uma rota de inscrição desligada por padrão, não uma API social. Veja [inscrição e homologação](../docs/beta-signup-deployment.md). Não habilite testadores ainda.
 
 1. No Cloudflare, abra o Worker `wavia-beta-api` e configure os secrets `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` e **um novo secret aleatório** `WAVIA_HEALTHCHECK_TOKEN` (não reutilize token do Turso). Configure `WAVIA_ENV=beta`.
 2. Faça deploy do arquivo `cloudflare/worker.js` no Worker pelo painel, **ou** use Wrangler a partir da pasta `cloudflare` com `npx wrangler deploy` após autenticar na Cloudflare. Confirme o código publicado antes de testar.
