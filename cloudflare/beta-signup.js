@@ -1,4 +1,4 @@
-// WAVIA beta: closed-by-default signup handler. Mount at POST /beta/apply.
+// WAVIA beta signup. Collects applications, never approves access.
 // Requires a configured Cloudflare Turnstile widget and backend secrets.
 const enc = new TextEncoder();
 const response = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -24,25 +24,41 @@ async function turso(env, requests) {
   const r = await fetch(url, {
     method: 'POST', headers: { authorization: `Bearer ${env.TURSO_AUTH_TOKEN}`, 'content-type': 'application/json' },
     body: JSON.stringify({ requests: [...requests, { type: 'close' }] }),
-    signal: AbortSignal.timeout(7000)
+    signal: AbortSignal.timeout(7000), redirect: 'error'
   });
   if (!r.ok) throw Error('Turso unavailable');
   const data = await r.json();
-  if (data.results?.some(x => x.type !== 'ok')) throw Error('Turso query failed');
+  if (data.results?.length !== requests.length + 1 || data.results.some(x => x.type !== 'ok')) throw Error('Turso query failed');
   return data;
 }
 export async function handleBetaApplication(request, env) {
+  if (env.WAVIA_ENV !== 'beta' || env.WAVIA_BETA_SIGNUP_ENABLED !== 'true') return response({ error: 'not_found' }, 404);
   if (request.method !== 'POST') return response({ error: 'method_not_allowed' }, 405);
   const required = ['WAVIA_ENV', 'TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN', 'WAVIA_EMAIL_PEPPER', 'WAVIA_EMAIL_AES_KEY', 'TURNSTILE_SECRET_KEY', 'WAVIA_BETA_ORIGIN'];
   if (required.some(k => !env[k]) || env.WAVIA_ENV !== 'beta') return response({ error: 'unavailable' }, 503);
-  if (request.headers.get('origin') !== env.WAVIA_BETA_ORIGIN) return response({ error: 'forbidden' }, 403);
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return response({ error: 'invalid_request' }, 415);
+  if (env.WAVIA_BETA_ORIGIN !== 'https://teste.joinwavia.social') return response({ error: 'unavailable' }, 503);
+  if (new URL(request.url).origin !== env.WAVIA_BETA_ORIGIN || request.headers.get('origin') !== env.WAVIA_BETA_ORIGIN) return response({ error: 'forbidden' }, 403);
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return response({ error: 'invalid_request' }, 415);
   if (Number(request.headers.get('content-length') || 0) > 4096) return response({ error: 'invalid_request' }, 413);
   let payload;
   try {
-    const body = await request.text();
-    if (body.length > 4096) return response({ error: 'invalid_request' }, 413);
-    payload = JSON.parse(body);
+    if (!request.body) return response({ error: 'invalid_request' }, 400);
+    const reader = request.body.getReader();
+    const bytes = new Uint8Array(4096);
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (size + value.byteLength > bytes.length) {
+          void reader.cancel().catch(() => {});
+          return response({ error: 'invalid_request' }, 413);
+        }
+        bytes.set(value, size);
+        size += value.byteLength;
+      }
+    } finally { reader.releaseLock(); }
+    payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)));
   } catch { return response({ error: 'invalid_request' }, 400); }
   const email = typeof payload?.email === 'string' ? payload.email.trim().toLowerCase() : '';
   const token = typeof payload?.turnstileToken === 'string' ? payload.turnstileToken : '';
@@ -52,26 +68,20 @@ export async function handleBetaApplication(request, env) {
   }
   const verify = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
     method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
-    signal: AbortSignal.timeout(7000)
-  }).then(r => r.json()).catch(() => null);
-  if (!verify?.success || verify.hostname !== new URL(env.WAVIA_BETA_ORIGIN).hostname) return response({ error: 'verification_failed' }, 403);
+    signal: AbortSignal.timeout(7000), redirect: 'error'
+  }).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!verify) return response({ error: 'temporarily_unavailable' }, 503);
+  if (verify.success !== true || verify.hostname !== 'teste.joinwavia.social' || verify.action !== 'beta_signup') return response({ error: 'verification_failed' }, 403);
   try {
     const id = crypto.randomUUID();
     const hash = await sha256(env.WAVIA_EMAIL_PEPPER + ':' + email);
     const contact = await encryptEmail(email, env.WAVIA_EMAIL_AES_KEY);
     const stmt = (sql, args) => ({ type: 'execute', stmt: { sql, args: args.map(value => ({ type: 'text', value })) } });
-    // A single atomic INSERT prevents duplicate applications and caps the queue.
-    const inserted = await turso(env, [stmt(
-      "INSERT OR IGNORE INTO beta_applicants(id,email_hash,status) SELECT ?,?,'pending' WHERE (SELECT COUNT(*) FROM beta_applicants WHERE status='pending') < 200",
-      [id, hash]
+    // The beta-only database trigger writes the application and contact atomically.
+    await turso(env, [stmt(
+      'INSERT INTO beta_application_intake(applicant_id,email_hash,email_ciphertext,email_iv) VALUES (?,?,?,?)',
+      [id, hash, contact.email_ciphertext, contact.email_iv]
     )]);
-    const changed = Number(inserted.results?.[0]?.response?.result?.affected_row_count || 0);
-    if (changed) {
-      await turso(env, [stmt(
-        'INSERT INTO beta_applicant_contacts(applicant_id,email_ciphertext,email_iv) VALUES (?,?,?)',
-        [id, contact.email_ciphertext, contact.email_iv]
-      )]);
-    }
     // Deliberately do not reveal whether an email already exists.
     return response({ status: 'received', message: 'Se houver vaga, sua inscrição será analisada.' }, 202);
   } catch {

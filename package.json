@@ -50,7 +50,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs tests/beta.test.cjs && npm run test:site",
+    "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs tests/beta.test.cjs tests/beta-intake.test.cjs && npm run test:site",
     "typecheck": "tsc --noEmit",
     "test:site": "node site/check.cjs"
   },
