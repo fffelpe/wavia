@@ -1,5 +1,6 @@
 // Cloudflare Worker: connectivity and beta registration (off by default).
 import { handleBetaApplication } from './beta-signup.js';
+import { handleAge } from './beta-age.js';
 // No social data endpoints are exposed until authentication and age gates exist.
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -16,6 +17,7 @@ const safeEqual = (a, b) => {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/beta/age/')) return handleAge(request, env);
     if (url.pathname === '/beta/apply') return handleBetaApplication(request, env);
     if (url.pathname === '/health' && request.method === 'GET') {
       return json({ service: 'wavia-beta-api', status: 'running' });

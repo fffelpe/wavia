@@ -1,0 +1,105 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const { DatabaseSync }=require('node:sqlite');
+const origin='https://teste.joinwavia.social';
+const env={WAVIA_ENV:'beta',WAVIA_BETA_ORIGIN:origin,WAVIA_BETA_AGE_ENABLED:'true',TURSO_DATABASE_URL:'libsql://fixture.turso.io',TURSO_AUTH_TOKEN:'fixture',YOTI_SDK_ID:crypto.randomUUID(),YOTI_API_KEY:'fixture'};
+async function fixture(t){
+ const {default:worker}=await import('../cloudflare/worker.js');
+ const {sha256}=await import('../cloudflare/beta-signup.js');
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ for(const file of ['schema','004_beta_age'])db.exec(fs.readFileSync('turso/'+file+'.sql','utf8'));
+ db.exec("INSERT INTO beta_applicants(id,email_hash,status) VALUES('a','hash','approved'); INSERT INTO beta_members(id,applicant_id) VALUES('m','a')");
+ const code='a'.repeat(64);
+ db.prepare("INSERT INTO beta_access(member_id,seat,invite_hash,expires_at) VALUES('m',1,?,unixepoch()+3600)").run(await sha256(code));
+ let cookie='',session,created=0;
+ const result={status:'COMPLETE',method:'DOC_SCAN',age:18,sdk_id:env.YOTI_SDK_ID,type:'OVER',doc_scan:{allowed:true,threshold:18,level:'PASSIVE',authenticity:'AUTO'}};
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  const u=new URL(url);
+  assert.equal(opts.redirect,'error');
+  if(u.hostname==='fixture.turso.io'){
+   const stmt=JSON.parse(opts.body).requests[0].stmt;
+   const rows=db.prepare(stmt.sql).all(...stmt.args.map(a=>a.value)).map(r=>Object.values(r).map(value=>({value})));
+   return Response.json({results:[{type:'ok',response:{result:{rows}}},{type:'ok'}]});
+  }
+  assert.equal(u.hostname,'age.yoti.com');
+  assert.equal(opts.headers['Yoti-SDK-Id'],env.YOTI_SDK_ID);
+  if(opts.method==='POST'){
+   created++;
+   const body=JSON.parse(opts.body);
+   assert.equal(body.type,'OVER');assert.equal(body.doc_scan.threshold,18);
+   assert.equal(body.callback.url,origin+'/beta/age/return');
+   session={id:crypto.randomUUID(),reference_id:body.reference_id,expires_at:new Date(Date.now()+890000).toISOString()};
+   return Response.json({...session,status:'PENDING'});
+  }
+  assert.equal(u.pathname,'/api/v1/sessions/'+session.id+'/result');
+  return Response.json({...session,...result});
+ });
+ async function run(action,overrides={},options={}){
+  const headers={origin,cookie,...(action==='claim'?{authorization:'Bearer '+code}:{})};
+  const res=await worker.fetch(new Request(origin+'/beta/age/'+action,{method:'POST',headers,...options}),{...env,...overrides});
+  const set=res.headers.get('set-cookie');
+  if(set){assert.match(set,/HttpOnly; Secure; SameSite=Strict/);cookie=set.split(';')[0]}
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  return res;
+ }
+ const status=async(...args)=>(await (await run(...args)).json()).status;
+ return {run,status,result,db,created:()=>created};
+}
+test('age verification requires explicit beta configuration, same origin and a single-use invite',async t=>{
+ const {run,status,db}=await fixture(t);
+ assert.equal((await run('claim',{WAVIA_BETA_AGE_ENABLED:'false'})).status,404);
+ assert.equal((await run('claim',{WAVIA_ENV:'production'})).status,404);
+ assert.equal((await run('claim',{}, {headers:{origin:'https://example.com'}})).status,403);
+ assert.equal((await run('claim',{}, {body:'{"verified":true}'})).status,403);
+ assert.equal(await status('status'),'invite');
+ assert.equal(await status('claim'),'required');
+ assert.equal(await status('claim'),'blocked');
+ assert.throws(()=>db.exec('UPDATE beta_access SET seat=13'));
+ assert.equal(await status('status'),'required');
+});
+test('approved participant completes a server-bound check once, with revocation enforced',async t=>{
+ const {run,status,db,created}=await fixture(t);
+ await status('claim');
+ const responses=await Promise.all([run('start'),run('start')]);
+ assert.equal(created(),1);assert.deepEqual(responses.map(x=>x.status).sort(),[200,409]);
+ const link=(await responses.find(x=>x.ok).json()).url;
+ assert.equal(new URL(link).origin,'https://age.yoti.com');
+ const callback=await run('return?sessionId=untrusted',{}, {method:'GET'});
+ assert.equal(callback.status,303);assert.equal(callback.headers.get('location'),origin+'/');
+ assert.equal(db.prepare('SELECT count(*) n FROM age_checks').get().n,0);
+ assert.equal(await status('status'),'verified');
+ assert.equal(await status('status'),'verified');
+ assert.equal(db.prepare('SELECT yoti_id FROM beta_access').get().yoti_id,null);
+ db.exec("UPDATE age_checks SET status='revoked'");
+ assert.equal(await status('status'),'blocked');
+ assert.equal(await status('start'),'wait');
+});
+test('no user-controlled success, unsupported method or result for another session can grant access',async t=>{
+ const {status,result,db}=await fixture(t);
+ await status('claim');await status('start');
+ const baseline={...result};
+ for(const change of [{status:'PENDING'},{status:'NEW'},{id:crypto.randomUUID()},{reference_id:'other'},{method:'AGE_ESTIMATION'},{type:'AGE'},{age:16},{sdk_id:'other'},{expires_at:'2020-01-01'},{doc_scan:{threshold:17}}]){
+  Object.assign(result,change);
+  assert.notEqual(await status('status'),'verified');
+  for(const key in change)delete result[key];
+  Object.assign(result,baseline);
+ }
+ result.status='FAIL';
+ assert.equal(await status('status'),'blocked');
+ assert.equal(db.prepare('SELECT status FROM age_checks').get().status,'rejected');
+ result.status='COMPLETE';assert.equal(await status('status'),'blocked');
+});
+test('revoked, expired or disabled seats and logout stop access',async t=>{
+ const {status,db}=await fixture(t);
+ await status('claim');await status('start');
+ db.exec("UPDATE beta_applicants SET status='revoked'");
+ assert.equal(await status('status'),'blocked');
+ db.exec("UPDATE beta_applicants SET status='approved';UPDATE beta_members SET disabled_at=CURRENT_TIMESTAMP");
+ assert.equal(await status('status'),'blocked');
+ db.exec("UPDATE beta_members SET disabled_at=NULL;UPDATE beta_access SET expires_at=unixepoch()-1");
+ assert.equal(await status('status'),'blocked');
+ assert.equal(await status('logout'),'invite');
+ assert.equal(db.prepare('SELECT session_hash FROM beta_access').get().session_hash,null);
+});
