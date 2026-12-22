@@ -279,7 +279,7 @@ function RegionPreferences({ch,onChanged}){
    if(signal.aborted)return;
    const data=check(await db.rpc('wavia_update_region',{p_mode:ch,p_enable:enable,p_lat_cell:cell?.latCell??null,p_lon_cell:cell?.lonCell??null}).abortSignal(signal));
    if(!signal.aborted){S(data);M(enable?'Filtro regional ativado.':'Filtro regional desativado.');onChanged()}
-  }catch(e){if(!signal.aborted)M(({permission:'Localização não autorizada. O filtro continua como estava.',services:'Ative a localização do aparelho para usar este filtro.',region:'A busca regional está disponível no Brasil nesta etapa.'}[e.message]||(/region cooldown/.test(e.message)?'O filtro só pode receber uma nova região a cada 24 horas.':'Não foi possível alterar o filtro. Atualize a situação.')))}
+  }catch(e){if(!signal.aborted)M(({accuracy:'Posição imprecisa. Tente novamente para atualizar sua região.',stale:'A posição está desatualizada. Tente novamente.',permission:'Localização não autorizada. O filtro continua como estava.',services:'Ative a localização do aparelho para usar este filtro.',region:'A busca regional está disponível no Brasil nesta etapa.'}[e.message]||(/region cooldown/.test(e.message)?'O filtro só pode receber uma nova região a cada 24 horas.':'Não foi possível alterar o filtro. Atualize a situação.')))}
   finally{clearTimeout(timeout);if(!signal.aborted)B(false)}
  }
  async function refreshRegion(){
@@ -369,12 +369,14 @@ function Chat({user,pair,open,update}){
 }
 function Radar({me,access}){
  const [city,City]=useState(''),[query,Q]=useState(''),[results,Rows]=useState([]),[message,Msg]=useState(''),[busy,Busy]=useState(false);
+ const [reference,Reference]=useState(null);
+ function focusShow(event){Reference(event);Q('');Show(10);Sort('recommended')}
  const [shown,Show]=useState(10),[sort,Sort]=useState('recommended');
  const [kind,Kind]=useState('events'),[category,Category]=useState('shows'),[venues,Venues]=useState([]);
  const [mode,Mode]=useState('city'),[cep,Cep]=useState(''),[km,Km]=useState(10),[place,Place]=useState('');
  const [request]=useState(requestSlot);
  useEffect(()=>()=>request.cancel(),[request]);
- function reset(){Rows([]);Venues([]);Msg('');Place('');Q('');Show(10)}
+ function reset(){Reference(null);Rows([]);Venues([]);Msg('');Place('');Q('');Show(10)}
  const near=mode!=='city';
  const valid=(mode==='gps'||(mode==='cep'?/^\d{5}-?\d{3}$/.test(cep):city.trim().length>=2))&&(!near||radiusAllowed(access,km));
  async function search(){
@@ -426,11 +428,11 @@ function Radar({me,access}){
    Msg([found.length?found.length+' evento(s).':available.length||(!near&&local.status==='fulfilled')?'Nenhum evento encontrado nas fontes consultadas.':'Busca indisponível.',
     available.length?'Consulta direta em '+available.join(', ')+'.':'Sem consulta direta às bilheterias.',
     failed.length?'Falha em '+failed.join(', ')+'.':'',local.status==='rejected'?'Comunidade indisponível.':''].filter(Boolean).join(' '));
-  }catch(e){if(!signal.aborted)Msg(mode==='gps'?({permission:'Localização não autorizada. Busque por cidade ou CEP.',services:'Ative a localização no aparelho ou busque por cidade ou CEP.',region:'O Radar por localização atende somente o Brasil nesta etapa.'}[e.message]||'Não foi possível obter a localização. Busque por cidade ou CEP.'):mode==='cep'?'Não foi possível localizar esse CEP. Tente outro ou pesquise por cidade.':'Não foi possível concluir a busca.')}
+  }catch(e){if(!signal.aborted)Msg(mode==='gps'?({accuracy:'Posição imprecisa para este raio. Tente novamente ou busque por CEP.',stale:'Posição desatualizada. Tente novamente ou busque por cidade.',permission:'Localização não autorizada. Busque por cidade ou CEP.',services:'Ative a localização no aparelho ou busque por cidade ou CEP.',region:'O Radar por localização atende somente o Brasil nesta etapa.'}[e.message]||'Não foi possível obter a localização. Busque por cidade ou CEP.'):mode==='cep'?'Não foi possível localizar esse CEP. Tente outro ou pesquise por cidade.':'Não foi possível concluir a busca.')}
   finally{clearTimeout(timer);if(!signal.aborted)Busy(false)}
  }
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
- const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort);
+ const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort,reference);
  const pins=venuePins(filtered);
  const localPins=venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})));
  const fallback=kind==='venues'?venueSearchLink(category,near?place:city):null;
@@ -446,7 +448,10 @@ function Radar({me,access}){
  field('Cidade no Brasil',city,v=>{City(v);reset()},{maxLength:70,editable:!busy,onSubmitEditing:search})),
  btn(kind==='venues'?'Buscar locais':'Buscar shows',search,true,busy||!valid),
  busy&&btn('Cancelar busca',()=>{request.cancel();Busy(false);reset()}),
- !!message&&txt(message,14,gold),
+ !reference&&!!message&&txt(message,14,gold),
+ reference&&box(pad,txt('Parecidos com '+reference.title,18,'white',true),
+ txt('Comparação por artistas e estilos entre os resultados desta busca. Seus favoritos continuam iguais.',14,muted),
+ btn('Voltar a todos os shows',()=>focusShow(null))),
  kind==='venues'?box({gap:10},
  fallback&&btn('Abrir busca no Google Maps',()=>show(fallback)),
  venues.length>0&&box(pad,h(Text,{style:{color:'white',fontSize:14,fontWeight:'400'},numberOfLines:1},'Google Maps'),
@@ -461,14 +466,15 @@ function Radar({me,access}){
  box(row,btn('Para você',()=>{Sort('recommended');Show(10)},sort==='recommended'),
  btn('Em breve',()=>{Sort('upcoming');Show(10)},sort==='upcoming'),
  near&&btn('Mais próximos',()=>{Sort('nearby');Show(10)},sort==='nearby')),
- sort==='recommended'&&txt('Priorizamos seus artistas e gêneros favoritos, depois estilos relacionados, distância e data.',13,muted)),
+ !reference&&sort==='recommended'&&txt('Priorizamos seus artistas e gêneros favoritos, depois estilos relacionados, distância e data.',13,muted)),
  results.length>0&&field('Filtrar por artista, estilo, local ou evento',query,v=>{Q(v);Show(10)}),
- results.length>0&&!filtered.length&&txt('Nenhum evento corresponde ao filtro.'),
+ results.length>0&&!filtered.length&&txt(reference&&!query?'Não encontramos outro show parecido nesta busca. Tente outra cidade ou amplie o raio.':'Nenhum evento corresponde ao filtro.'),
  pins.length>0&&h(RadarEventMap,{pins,region:pinRegion(pins)}),
  ...filtered.slice(0,shown).map(e=>h(View,{key:String(e.id),style:pad},label(e.title),txt([e.venue,e.city].filter(Boolean).join(' · ')),
  txt(e.dateOnly?e.starts_at.slice(0,10).split('-').reverse().join('/'):new Date(e.starts_at).toLocaleString('pt-BR')),
  e.distanceKm!=null&&txt('Aprox. '+e.distanceKm.toLocaleString('pt-BR')+' km em linha reta',14,muted),
  !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
+ !reference&&(e.artists.length>0||e.genres.length>0)&&btn('Ver shows parecidos',()=>focusShow(e)),
  ...e.offers.map(o=>btn('Ver em '+o.name,()=>show(o.url),true)),
  !!e.venue&&box(row,btn('Abrir no Google Maps',()=>show(mapsLink(e))),btn('Como chegar',()=>show(directionsLink(e)))))),
  filtered.length>shown&&btn('Mostrar mais eventos',()=>Show(n=>n+10)));

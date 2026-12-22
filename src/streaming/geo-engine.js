@@ -1,7 +1,7 @@
 // Only approximate search coordinates leave the device. No location history.
-const {area,point}=require('./area');
+const {area,point,radii}=require('./area');
 function cancelled(signal){if(signal?.aborted)throw Error('cancelled')}
-async function readPosition(location,signal){
+async function readPosition(location,signal,maxAccuracy){
  cancelled(signal);
  const permission=await location.requestForegroundPermissionsAsync();
  cancelled(signal);
@@ -12,10 +12,17 @@ async function readPosition(location,signal){
  cancelled(signal);
  const p=point(current?.coords?.latitude,current?.coords?.longitude);
  if(!p)throw Error('region');
+ const {accuracy}=current.coords;
+ if(accuracy!=null&&(!Number.isFinite(accuracy)||accuracy<0||accuracy>maxAccuracy))throw Error('accuracy');
+ if(current.timestamp!=null){
+  const age=Date.now()-current.timestamp;
+  if(!Number.isFinite(age)||age>120000||age< -30000)throw Error('stale');
+ }
  return p;
 }
 async function locateDevice(location,km,signal){
- const p=await readPosition(location,signal);
+ if(!radii.includes(km))throw Error('region');
+ const p=await readPosition(location,signal,Math.min(5000,km*500));
  const origin=area(p.lat,p.lon,km);
  if(!origin)throw Error('region');
  return {origin,city:''};
@@ -26,7 +33,7 @@ function regionCell(lat,lon){
  return p?{latCell:Math.floor(p.lat*4),lonCell:Math.floor(p.lon*4)}:null;
 }
 async function locateRegion(location,signal){
- const p=await readPosition(location,signal);
+ const p=await readPosition(location,signal,5000);
  return regionCell(p.lat,p.lon);
 }
 function venuePosition(event){

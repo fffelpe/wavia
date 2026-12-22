@@ -5,7 +5,7 @@ const { readLibrary } = require('./providers.cjs');
 const {discover,validCity}=require('./concerts.cjs');
 const {discoverPlaces}=require('./places.cjs');
 const {venueCategory}=require('../src/streaming/places');
-const {area}=require('../src/streaming/area.js');
+const {parseArea}=require('../src/streaming/area.js');
 const {validAccess,isVerified,radiusAllowed}=require('../src/streaming/access.js');
 const env = process.env;
 const origin = env.STREAM_ORIGIN;
@@ -68,8 +68,7 @@ async function handle(req,res) {
   if(count>=12)return reply(429);
   radarRequests.set(user,count+1);
   const header=req.headers['x-radar-area'];
-  const region=header?.split(',')||[];
-  const origin=region.length===3?area(region[0],region[1],Number(region[2])):null;
+  const origin=parseArea(header);
   if(header!==undefined?!origin:!validCity(get('city')))return reply(400);
   if(origin&&!radiusAllowed(access,origin.km))return reply(403,{code:'premium_required'});
   if(url.pathname==='/venues'){

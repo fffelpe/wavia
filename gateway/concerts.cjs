@@ -48,7 +48,7 @@ async function cached(key,load){
 async function concerts(city,apiKey,request=fetch,origin=null){
  if(!origin&&!validCity(city))throw Error('city');
  const filter=origin?{geoPoint:geohash(origin),radius:String(origin.km+1),unit:'km'}:{city};
- return cached('tm:'+JSON.stringify(filter),async()=>{
+ const load=async()=>{
   const url=new URL('https://app.ticketmaster.com/discovery/v2/events.json');
   url.search=new URLSearchParams({apikey:apiKey,...filter,countryCode:'BR',classificationName:'music',sort:'date,asc',size:'100'}).toString();
   const r=await request(url,{redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -64,7 +64,9 @@ async function concerts(city,apiKey,request=fetch,origin=null){
     artists:(e._embedded.attractions||[]).map(a=>a?.name),
     genres:(e.classifications||[]).flatMap(c=>[c?.genre?.name,c?.subGenre?.name])});
   });
- });
+ };
+ // A radius search contains a user-derived geohash. Never use it as a cache key.
+ return origin?load():cached('tm:'+JSON.stringify(filter),load);
 }
 // WAVIA import contract for licensed catalogs. No location or user token goes to these feeds.
 async function catalog(provider,endpoint,token,request){
