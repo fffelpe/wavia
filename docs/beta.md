@@ -11,7 +11,9 @@ O Site privado exige a conta autorizada do ChatGPT. É um protótipo interativo 
 3. Ative Amizades ou Dating separadamente. Teste curtir, pular, bloquear, filtro regional e conversa simulada.
 4. Ative o Radar; pesquise por cidade, CEP fictício 01000-000 ou GPS simulado. Negue a permissão e revise a alternativa manual. O mapa é ilustrativo.
 5. No Perfil, troque Free/Premium de teste, altere as permissões e confira o tema adaptável.
-6. Veja o Roteiro de teste e reinicie a demonstração quando quiser.
+6. Use o Roteiro para abrir as oito etapas, acompanhar o progresso local ou ajustar as marcações. A primeira etapa conta ao abrir um evento. A aba Salvos reúne os eventos marcados.
+7. Em Avaliar, escolha de uma a cinco estrelas, a área e um comentário opcional. Copie o resultado para compartilhar manualmente. A avaliação fica na memória da página e é descartada ao reiniciar ou recarregar.
+8. A demonstração começa no Premium simulado. Em Perfil, alterne para Free ou reinicie a experiência. O plano de demonstração não concede permissões no aplicativo real.
 
 ## Reprodução local
 

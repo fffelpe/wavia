@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#110c20">
+<meta name="theme-color" content="#0e0c17">
 <meta name="description" content="WAVIA — ambiente privado de demonstração com dados fictícios.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>WAVIA — Find your frequency.</title>
 <link rel="icon" type="image/png" href="favicon.png">
+<link rel="preload" as="image" href="club.webp">
 <link rel="stylesheet" href="style.css">
 <script defer src="engine.js"></script>
 <script defer src="app.js"></script>
@@ -17,10 +18,10 @@
 <aside class="sidebar" aria-label="Navegação principal">
   <button class="brand" data-tab="community" aria-label="WAVIA, início"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span>WAVIA<small>FIND YOUR FREQUENCY.</small></span></button>
   <nav id="desktop-nav"></nav>
-  <div class="side-bottom"><span class="beta-dot"></span><div><strong>Beta privada</strong><small>Dados de demonstração</small></div></div>
+  <div class="side-bottom"><span class="beta-dot"></span><div><strong>Beta privada</strong><small>Dados fictícios · 18+</small></div></div>
 </aside>
 <div class="workspace">
-<header class="topbar"><button class="brand mobile-brand" data-tab="community" aria-label="WAVIA, início"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span>WAVIA<small>BETA PRIVADA</small></span></button><span class="desktop-title" id="section-label">Comunidade</span><div class="top-actions"><button class="quiet" data-action="guide">Roteiro de teste</button><button class="avatar top-avatar" data-tab="profile" aria-label="Meu perfil fictício">WV</button></div></header>
+<header class="topbar"><button class="brand mobile-brand" data-tab="community" aria-label="WAVIA, início"><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span>WAVIA<small>BETA · 18+</small></span></button><span class="desktop-title" id="section-label">Comunidade</span><div class="top-actions"><button class="top-review" data-action="feedback"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg> Avaliar</button><button id="guide-trigger" class="quiet" data-action="guide" aria-label="Roteiro de teste">Roteiro</button><button class="avatar top-avatar" data-tab="profile" aria-label="Meu perfil fictício">WV</button></div></header>
 <main id="main" tabindex="-1" aria-label="Conteúdo do WAVIA"></main>
 <aside id="context" class="context" aria-label="Preferências e teste"></aside>
 </div></div>

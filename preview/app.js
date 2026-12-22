@@ -39,11 +39,125 @@ const people=[
  {id:'p3',name:'Camila',age:27,initials:'CA',genres:['Techno','House'],artists:['Jeff Mills'],bio:'Sempre em busca de um novo set e boas conversas.',region:false,mutual:true},
  {id:'p4',name:'Bruno',age:31,initials:'BR',genres:['Rock','MPB'],artists:['Gal Costa'],bio:'Guitarras, festivais e álbuns dos anos 90.',region:false,mutual:false}
 ];
-const tasks=[['community','Explorar a Comunidade'],['favorite','Adicionar ou remover favorito'],['stream','Simular uma integração musical'],['radar','Ativar o Radar e buscar eventos'],['location','Testar localização negada'],['match','Ativar um modo de Sintonia'],['privacy','Alterar a privacidade regional'],['plan','Testar recursos Free/Premium']];
-const defaults=()=>({tab:'community',genres:['Deep House','Soulful House'],favorites:['Delano Smith','Chic'],saved:[],connected:[],community:true,radar:false,friends:false,dating:false,regions:{friends:false,dating:false},mode:'friends',plan:'free',theme:true,city:'São Paulo',area:'city',cep:'',radius:10,kind:'events',venueType:'Todos',sort:'recommended',radarQuery:'',radarStatus:'idle',seen:{friends:[],dating:[]},blocked:[],matches:[],checked:['community']});
+const tasks=[
+  ['community','Explorar a Comunidade','community','Abra os detalhes de um evento.'],
+  ['favorite','Editar favoritos','library','Adicione ou remova um artista da Biblioteca.','favorite'],
+  ['stream','Conectar um serviço','library','Simule uma conexão de streaming.','stream'],
+  ['radar','Buscar eventos','radar','Ative o Radar, escolha Eventos e faça uma busca.'],
+  ['location','Negar a localização','radar','No Radar ativo, escolha GPS simulado e negue a permissão.'],
+  ['match','Explorar a Sintonia','match','Ative Amizades ou Dating. Cada modo tem seu próprio controle.'],
+  ['privacy','Ajustar a região','match','Em um modo ativo, altere “Somente minha região”.'],
+  ['plan','Comparar planos','profile','Alterne entre Free e Premium na demonstração.','plan']
+];
+let savedOnly=false;
+let feedback={rating:0,area:'Geral',comment:''};
+const nextTask=()=>tasks.find(([key])=>!state.checked.includes(key));
+function progress(){
+  const n=state.checked.length;
+  return `<div class="test-meter"><div class="ring" style="--fill:${100*n/tasks.length}%"><b>${n}<small>/${tasks.length}</small></b></div>
+    <div><strong>${n===tasks.length?'Roteiro concluído':'Roteiro de teste'}</strong>
+    <small aria-live="polite">${n} de ${tasks.length} etapas concluídas</small></div></div>`;
+}
+function guide(){
+  dialog('Roteiro de teste',`<div id="test-progress">${progress()}</div>
+    <p class="small">Cada ação marca uma etapa. Você também pode ajustar as marcações aqui. O progresso fica neste navegador.</p>
+    <div class="tasks">${tasks.map(([key,label,,hint])=>`<div class="task">
+      <label><input type="checkbox" data-task="${key}" ${state.checked.includes(key)?'checked':''}>
+      <span>${esc(label)}<small>${esc(hint)}</small></span></label>
+      <button class="quiet" data-action="start" data-value="${key}" aria-label="Abrir etapa ${esc(label)}">Abrir</button>
+    </div>`).join('')}</div>
+    ${btn('Avaliar a beta','feedback','','solid')}`);
+}
+function openStep(key){
+  const step=tasks.find(t=>t[0]===key);
+  if(!step)return;
+  closeDialog();
+  if(key==='community')savedOnly=false;
+  if(key==='privacy'&&!state[state.mode]&&(state.friends||state.dating))state.mode=state.friends?'friends':'dating';
+  go(step[2]);
+  const target=step[4]&&$('#main [data-action="'+step[4]+'"]');
+  if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'center'})}
+  notify(step[3]);
+}
+function stars(){
+  return [1,2,3,4,5].map(n=>`<button data-action="rate" data-value="${n}" aria-label="${n} ${n===1?'estrela':'estrelas'}" aria-pressed="${feedback.rating===n}" class="${n<=feedback.rating?'lit':''}">${icon('star')}</button>`).join('');
+}
+function feedbackDialog(){
+  dialog('Avaliar a beta',`<p>Como foi sua experiência?</p>
+    <div class="stars" role="group" aria-label="Nota de 1 a 5">${stars()}</div>
+    <label><span class="label">Área avaliada</span><select id="feedback-area">${['Geral',...tabs.map(t=>t[1])].map(area=>`<option ${area===feedback.area?'selected':''}>${area}</option>`).join('')}</select></label>
+    <label><span class="label">Comentário opcional</span><textarea rows="4" maxlength="600" id="feedback-text" placeholder="O que funcionou? Onde você teve dificuldade?">${esc(feedback.comment)}</textarea></label>
+    <p class="small">Evite dados pessoais. Copie a avaliação para compartilhar com a equipe. Nada é enviado automaticamente. O texto se perde ao recarregar.</p>
+    ${btn('Copiar avaliação','copy','','solid',!feedback.rating)}
+    <div id="copy-status" role="status">${feedback.rating?'':'Escolha de 1 a 5 estrelas.'}</div>`);
+}
+async function copyFeedback(){
+  const status=$('#copy-status');
+  if(!feedback.rating||!status)return;
+  const report=['WAVIA · Beta privada',feedback.area+' · '+feedback.rating+'/5',state.checked.length+' de '+tasks.length+' etapas concluídas',feedback.comment.trim()].filter(Boolean).join('\n');
+  try{
+    await navigator.clipboard.writeText(report);
+    status.textContent='Avaliação copiada. Cole o texto no canal de teste.';
+  }catch{
+    status.textContent='Selecione e copie a avaliação abaixo.';
+    const field=document.createElement('textarea');
+    field.readOnly=true;field.value=report;field.rows=5;
+    field.setAttribute('aria-label','Texto para copiar');
+    status.append(field);field.select();
+  }
+}
+function saveButton(e){
+  const saved=state.saved.includes(e.id);
+  return `<button class="save-btn ${saved?'saved':''}" data-action="save" data-value="${e.id}" aria-label="Salvar ${esc(e.title)}" aria-pressed="${saved}">${icon('bookmark')}</button>`;
+}
+function eventCard(e){
+  return `<article class="card event-card">
+    <div class="event-art ${e.tint} art-${e.id}">${tag(e.genres[0])}${saveButton(e)}</div>
+    <div class="event-body"><div class="event-info">${esc(dateLabel(e))} · 20h</div>
+    <h3><button class="event-link" data-action="event" data-value="${e.id}">${esc(e.title)}</button></h3>
+    <p class="small">${esc(e.venue.replace(/ \(fictíci[oa]\)/,''))} · ${esc(e.city)}</p>
+    ${e.reasons?.[0]?`<div class="reason">${esc(e.reasons[0])}</div>`:''}
+    ${state.tab==='radar'&&state.area!=='city'?`<small>${esc(e.distanceKm.toLocaleString('pt-BR'))} km simulados</small>`:''}</div>
+  </article>`;
+}
+function community(){
+  if(!state.community)return empty('Comunidade desativada','Reative para explorar os eventos fictícios.','community',btn('Reativar Comunidade','toggle','community','solid'));
+  const [hero,...other]=ranked(catalog,'São Paulo');
+  const saved=ranked(catalog.filter(e=>state.saved.includes(e.id)));
+  const section=`<div class="feed-filter">
+    ${chip('Para você','feed','all',!savedOnly)}${chip('Salvos ('+saved.length+')','feed','saved',savedOnly)}
+    <button class="radar-link" data-tab="radar">${icon('radar')} Radar</button></div>`;
+  const styles=`<div class="section-title"><h2>Seus estilos</h2></div><div class="genre-prefs">${genres.map(g=>chip(g,'genre',g,state.genres.includes(g))).join('')}</div>`;
+  const featured=`<div class="hero"><div class="hero-inner">
+    <span class="hero-label">${icon('music')} ${esc(hero.genres[0])}</span>
+    <h2>${esc(hero.title)}</h2>
+    <div class="meta">${icon('clock')} ${esc(dateLabel(hero))} · 20h ${icon('pin')} ${esc(hero.city)}</div>
+    <p>${esc(hero.reasons[0]||'Evento de demonstração')}</p>
+    <div class="actions">${btn('Ver evento','event',hero.id,'solid')}${saveButton(hero)}</div>
+    </div></div>`;
+  return `<h1 class="sr-only">Comunidade</h1>${savedOnly?'':featured}${section}
+    ${savedOnly&&!saved.length?empty('Sua agenda está vazia','Use o marcador em um evento para encontrá-lo aqui.','bookmark',btn('Explorar eventos','feed','all','solid')):`<div class="grid feed-grid">${(savedOnly?saved:other).map(eventCard).join('')}</div>`}
+    ${styles}<p class="demo-caption">Eventos fictícios para teste da interface.</p>`;
+}
+function renderContext(){
+  const next=nextTask();
+  $('#guide-trigger').innerHTML=`<span>Roteiro</span> <b>${state.checked.length}/${tasks.length}</b>`;
+  $('#context').innerHTML=`<section class="panel test-panel">
+    ${progress()}<div class="divider"></div>
+    ${next?`<small>Próxima etapa</small><h3>${esc(next[1])}</h3><p>${esc(next[3])}</p>
+    ${btn('Continuar teste','start',next[0],'solid')}`:`<p>Você passou pelas oito etapas. Conte como foi a experiência.</p>${btn('Avaliar a beta','feedback','','solid')}`}
+    ${btn('Ver roteiro completo','guide','','quiet')}</section>
+    <section class="panel settings"><div class="row"><h3>Seu perfil</h3>${tag(state.plan==='premium'?'Premium':'Free')}</div>
+    <div class="chips">${state.genres.length?state.genres.map(tag).join(''):'<small>Escolha seus gêneros.</small>'}</div>
+    <div class="divider"></div>
+    ${[['community','Comunidade'],['friends','Amizades'],['dating','Dating'],['radar','Radar']].map(([key,label])=>`<div class="row mode"><span>${label}</span><span class="${state[key]?'status':'small'}">${state[key]?'Ativo':'Desligado'}</span></div>`).join('')}
+    <button class="quiet" data-tab="profile">Preferências</button></section>`;
+}
+const defaults=()=>({tab:'community',genres:['Deep House','Soulful House'],favorites:['Delano Smith','Chic'],saved:[],connected:[],community:true,radar:false,friends:false,dating:false,regions:{friends:false,dating:false},mode:'friends',plan:'premium',theme:true,city:'São Paulo',area:'city',cep:'',radius:10,kind:'events',venueType:'Todos',sort:'recommended',radarQuery:'',radarStatus:'idle',seen:{friends:[],dating:[]},blocked:[],matches:[],checked:[]});
 let state=defaults();const storageKey='waviaDemo:v1';let messages={};let toastTimer;
-try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved&&saved.genres&&saved.regions&&saved.seen)state={...state,...saved,tab:'community',radarStatus:'idle',cep:'',radarQuery:''}}catch{}
-function persist(){try{const {cep,radarQuery,...safe}=state;localStorage.setItem(storageKey,JSON.stringify(safe))}catch{}}
+try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');if(saved&&saved.genres&&saved.regions&&saved.seen)state={...state,...saved,plan:saved.previewVersion===2&&saved.plan==='free'?'free':'premium',tab:'community',radarStatus:'idle',cep:'',radarQuery:''}}catch{}
+state.checked=tasks.map(t=>t[0]).filter(key=>Array.isArray(state.checked)&&state.checked.includes(key));
+function persist(){try{const {cep,radarQuery,...safe}=state;localStorage.setItem(storageKey,JSON.stringify({...safe,previewVersion:2}))}catch{}}
 const tag=t=>'<span class="pill">'+esc(t)+'</span>';
 const chip=(label,action,value,active=false,disabled=false)=>'<button class="chip '+(active?'selected':'')+'" data-action="'+action+'" data-value="'+esc(value)+'" aria-pressed="'+active+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
 const btn=(label,action,value='',style='outline',disabled=false)=>'<button class="'+style+'" data-action="'+action+'" data-value="'+esc(value)+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
@@ -56,31 +170,48 @@ function ranked(rows,city='',query='',sort='recommended'){return WaviaEngine.eve
 function done(key){if(!state.checked.includes(key))state.checked.push(key)}
 function notify(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3100)}
 function renderNav(){for(const id of ['desktop-nav','mobile-nav'])document.getElementById(id).innerHTML=tabs.map(([id,label,ic])=>'<button data-tab="'+id+'" class="nav-button '+(state.tab===id?'active':'')+'" '+(state.tab===id?'aria-current="page"':'')+'>'+icon(ic)+'<span>'+label+'</span></button>').join('');$('#section-label').textContent=tabs.find(t=>t[0]===state.tab)[1]}
-function eventCard(e){return '<article class="card event-card"><div class="event-art '+esc(e.tint)+'">'+tag(e.genres[0]||'Música')+'</div><div class="event-body"><div class="event-info">'+icon('clock')+esc(dateLabel(e))+' · '+esc(e.city)+'</div><h3>'+esc(e.title)+'</h3><p class="small">'+esc(e.venue)+'</p>'+(e.reasons?.length?'<div class="reason">'+esc(e.reasons[0])+'</div>':'')+(state.tab==='radar'&&state.area!=='city'?'<span class="small">'+esc(e.distanceKm.toLocaleString('pt-BR'))+' km simulados</span>':'')+'<div class="actions">'+btn('Detalhes','event',e.id)+btn(state.saved.includes(e.id)?'Salvo':'Salvar','save',e.id,state.saved.includes(e.id)?'quiet saved':'quiet')+'</div></div></article>'}
-function community(){if(!state.community)return head('Comunidade','A descoberta musical está pausada.')+empty('Comunidade desativada','Você pode reativar a função em Perfil.','community',btn('Reativar Comunidade','toggle','community','solid'));
-const local=ranked(catalog,'São Paulo');const hero=local[0],other=local.slice(1);
-return head('Na sua frequência','Descubra eventos e pessoas que vibram com a mesma música.')+'<div class="hero"><div class="hero-inner">'+tag('Para você')+'<h2>'+esc(hero.title)+'</h2><p>'+esc(hero.genres.join(' · '))+' • '+esc(dateLabel(hero))+'</p><p>'+esc(hero.reasons[0]||'Evento em São Paulo')+'</p><div class="actions">'+btn('Explorar evento','event',hero.id,'solid')+btn(state.saved.includes(hero.id)?'Salvo':'Salvar','save',hero.id,'outline')+'</div></div></div><div class="section-title"><h2>Eventos para você</h2><button class="quiet" data-tab="radar">Abrir Radar</button></div><div class="grid">'+other.map(eventCard).join('')+'</div><div class="section-title"><h2>Seus estilos</h2></div><div class="genre-prefs">'+genres.map(g=>chip(g,'genre',g,state.genres.includes(g))).join('')+'</div><div class="section-title"><h2>Eventos salvos</h2></div>'+(state.saved.length?'<div class="grid">'+ranked(catalog.filter(e=>state.saved.includes(e.id))).map(eventCard).join('')+'</div>':empty('Sua agenda musical','Salve eventos fictícios para testar a agenda.','bookmark'))}
 function library(){return head('Sua biblioteca','Quanto mais gostos você escolhe, mais o WAVIA se adapta.')+'<div class="panel"><h2>Meus gêneros</h2><p class="small">A seleção altera a sintonia e o tema da interface.</p><div class="divider"></div><div class="genre-prefs">'+genres.map(g=>chip(g,'genre',g,state.genres.includes(g))).join('')+'</div></div><div class="section-title"><h2>Artistas favoritos</h2>'+tag(state.favorites.length+' favoritos')+'</div><div class="panel stack">'+artists.map(([a,g])=>'<div class="row"><div class="mini-track"><span class="cover">'+icon('music')+'</span><div><strong>'+esc(a)+'</strong><small>'+esc(g)+'</small></div></div><button class="quiet '+(state.favorites.includes(a)?'saved':'')+'" data-action="favorite" data-value="'+esc(a)+'" aria-pressed="'+state.favorites.includes(a)+'">'+icon(state.favorites.includes(a)?'check':'plus')+'<span>'+ (state.favorites.includes(a)?'Salvo':'Favoritar')+'</span></button></div>').join('')+'</div><div class="section-title"><h2>Conectar streaming</h2></div>'+notice('Conexões simuladas. Não será solicitada senha ou acesso à conta real.')+'<div class="provider-list" style="margin-top:12px">'+providers.map((p,i)=>'<div class="provider"><span class="provider-symbol" style="background:'+['#b62345','#226845','#6741b1','#a6376c'][i]+'">'+['▶','♫','♪','♬'][i]+'</span><strong>'+esc(p)+'</strong><span class="small">'+(state.connected.includes(p)?'Conectado · simulação':'Não conectado')+'</span>'+btn(state.connected.includes(p)?'Desconectar':'Simular conexão','stream',p,state.connected.includes(p)?'quiet':'outline')+'</div>').join('')+'</div>'}
 function affinity(p){const a=p.artists.filter(x=>state.favorites.includes(x)),g=p.genres.filter(x=>state.genres.includes(x)),style=p.genres.some(x=>state.genres.some(y=>WaviaEngine.familyByGenre.get(WaviaEngine.key(x))&&WaviaEngine.familyByGenre.get(WaviaEngine.key(x))===WaviaEngine.familyByGenre.get(WaviaEngine.key(y))));return {score:a.length||g.length?Math.min(98,36+a.length*21+g.length*10):style?14:0,common:[...a,...g],style}}
-function match(){const m=state.mode,enabled=state[m];let list=people.filter(p=>!state.blocked.includes(p.id)&&!state.seen[m].includes(p.id)&&(!state.regions[m]||p.region)).map(p=>({...p,...affinity(p)})).filter(p=>p.score>0).sort((a,b)=>b.score-a.score);return head('Sintonia','Conecte-se por gosto musical, no seu ritmo.')+'<div class="chips">'+chip('Amizades','match-mode','friends',m==='friends')+chip('Dating','match-mode','dating',m==='dating')+'</div><div class="panel" style="margin:14px 0">'+toggle(m,enabled,m==='friends'?'Descobrir amizades':'Dating',m==='friends'?'Conheça pessoas com afinidade musical.':'Namoro é opcional e começa desligado.')+(enabled?'<div class="divider"></div>'+toggle('region-'+m,state.regions[m],'Somente minha região','Simulação de área aproximada, sem GPS ou mapa de pessoas.'):'')+'</div>'+(!enabled?empty(m==='friends'?'Amizades desativadas':'Dating desativado','Ative esta modalidade quando quiser. A outra continua independente.','users',btn('Ativar '+(m==='friends'?'amizades':'Dating'),'toggle',m,'solid')):!list.length?empty('Nenhum novo perfil','Altere seus gostos ou reinicie as sugestões desta demonstração.','users',btn('Ver novamente','reset-seen',m)):list.map(p=>'<article class="card person" style="margin-bottom:14px"><div class="person-top"><span class="person-avatar">'+esc(p.initials)+'</span><div><h2>'+esc(p.name)+', '+p.age+'</h2><small>Perfil fictício • adulto</small><div class="metric">'+p.score+'%</div><span class="small">Afinidade musical simulada</span></div></div><div class="person-body"><p>'+esc(p.bio)+'</p><div class="chips">'+p.genres.map(tag).join('')+'</div><div class="reason">'+esc(p.common.length?'Em comum: '+p.common.join(' · '):'Estilo relacionado')+'</div><div class="actions">'+btn('Gostei','like',p.id,'solid')+btn('Pular','skip',p.id)+btn('Bloquear','block',p.id,'quiet')+'</div></div></article>').join(''))+'<div class="section-title"><h2>Conversas de teste</h2></div>'+(state.matches.length?'<div class="stack">'+state.matches.map(v=>'<div class="panel row"><div><strong>'+esc(people.find(p=>p.id===v.id)?.name||'Perfil')+'</strong><p class="small">'+(v.mode==='friends'?'Amizades':'Dating')+' · simulação</p></div>'+btn('Conversar','chat',v.id+'|'+v.mode,'solid')+'</div>').join('')+'</div>':empty('Nenhuma conversa','Uma conversa aparece após uma sintonia mútua simulada.','msg'))}
+function match(){const m=state.mode,enabled=state[m],chats=state.matches.filter(x=>x.mode===m&&enabled);let list=people.filter(p=>!state.blocked.includes(p.id)&&!state.seen[m].includes(p.id)&&(!state.regions[m]||p.region)).map(p=>({...p,...affinity(p)})).filter(p=>p.score>0).sort((a,b)=>b.score-a.score);return head('Sintonia','Conecte-se por gosto musical, no seu ritmo.')+'<div class="chips">'+chip('Amizades','match-mode','friends',m==='friends')+chip('Dating','match-mode','dating',m==='dating')+'</div><div class="panel" style="margin:14px 0">'+toggle(m,enabled,m==='friends'?'Descobrir amizades':'Dating',m==='friends'?'Conheça pessoas com afinidade musical.':'Namoro é opcional e começa desligado.')+(enabled?'<div class="divider"></div>'+toggle('region-'+m,state.regions[m],'Somente minha região','Simulação de área aproximada, sem GPS ou mapa de pessoas.'):'')+'</div>'+(!enabled?empty(m==='friends'?'Amizades desativadas':'Dating desativado','Ative esta modalidade quando quiser. A outra continua independente.','users',btn('Ativar '+(m==='friends'?'amizades':'Dating'),'toggle',m,'solid')):!list.length?empty('Nenhum novo perfil','Altere seus gostos ou reinicie as sugestões desta demonstração.','users',btn('Ver novamente','reset-seen',m)):list.map(p=>'<article class="card person" style="margin-bottom:14px"><div class="person-top"><span class="person-avatar">'+esc(p.initials)+'</span><div><h2>'+esc(p.name)+', '+p.age+'</h2><small>Perfil fictício • adulto</small><div class="metric">'+p.score+'%</div><span class="small">Afinidade musical simulada</span></div></div><div class="person-body"><p>'+esc(p.bio)+'</p><div class="chips">'+p.genres.map(tag).join('')+'</div><div class="reason">'+esc(p.common.length?'Em comum: '+p.common.join(' · '):'Estilo relacionado')+'</div><div class="actions">'+btn('Gostei','like',p.id,'solid')+btn('Pular','skip',p.id)+btn('Bloquear','block',p.id,'quiet')+'</div></div></article>').join(''))+'<div class="section-title"><h2>Conversas de teste</h2></div>'+(chats.length?'<div class="stack">'+chats.map(v=>'<div class="panel row"><div><strong>'+esc(people.find(p=>p.id===v.id)?.name||'Perfil')+'</strong><p class="small">'+(v.mode==='friends'?'Amizades':'Dating')+' · simulação</p></div>'+btn('Conversar','chat',v.id+'|'+v.mode,'solid')+'</div>').join('')+'</div>':empty('Nenhuma conversa','Uma conversa aparece após uma sintonia mútua simulada.','msg'))}
 function radarRows(){let source=state.kind==='events'?catalog:venues;const near=state.area!=='city';let city=state.area==='cep'?'São Paulo':state.city;let rows=source.filter(e=>e.city===city&&(!near||e.distanceKm<=state.radius));if(state.kind==='events')return ranked(rows,city,state.radarQuery,state.sort);return rows.filter(v=>(state.venueType==='Todos'||v.type===state.venueType)&&WaviaEngine.key(v.name).includes(WaviaEngine.key(state.radarQuery))).sort((a,b)=>a.distanceKm-b.distanceKm)}
 function radar(){let rows=state.radarStatus==='ready'?radarRows():[];const map='<div class="map" aria-label="Mapa ilustrativo dos pontos públicos fictícios">'+rows.slice(0,6).map((r,i)=>'<button class="pin" aria-label="'+esc(r.title||r.name)+'" data-action="'+(state.kind==='events'?'event':'venue')+'" data-value="'+esc(r.id)+'" style="left:'+([18,54,33,78,15,66][i])+'%;top:'+([24,52,65,18,73,25][i])+'%"><span>'+(i+1)+'</span></button>').join('')+'<span class="map-label">Mapa ilustrativo • sem Google Maps</span></div>';
 return head('Radar','Encontre eventos e espaços musicais na região escolhida.')+'<div class="panel">'+toggle('radar',state.radar,'Radar','Ative somente quando quiser pesquisar eventos.')+'</div>' + (!state.radar?'<div style="margin-top:16px">'+empty('Radar desligado','A localização permanece desativada. Use cidade ou CEP mesmo após ligar o Radar.','radar',btn('Ativar Radar','toggle','radar','solid'))+'</div>':'<div class="stack" style="margin-top:16px"><div class="panel stack"><div class="chips">'+chip('Eventos','radar-kind','events',state.kind==='events')+chip('Locais musicais','radar-kind','venues',state.kind==='venues')+'</div><div class="chips">'+chip('Cidade','area','city',state.area==='city')+chip('CEP','area','cep',state.area==='cep')+chip('GPS simulado','area','gps',state.area==='gps')+'</div>'+(state.area==='cep'?'<label><span class="label">CEP fictício de teste</span><input id="cep" autocomplete="off" placeholder="01000-000" inputmode="numeric" value="'+esc(state.cep)+'" maxlength="9"></label>':'<label><span class="label">Cidade de demonstração</span><select id="city">'+['São Paulo','Rio de Janeiro','Curitiba'].map(c=>'<option '+(c===state.city?'selected':'')+'>'+c+'</option>').join('')+'</select></label>')+(state.area!=='city'?'<div class="chips">'+[5,10,25,50].map(r=>chip(r+' km'+(r>10?' · Premium':''),'radius',r,state.radius===r,r>10&&state.plan==='free')).join('')+'</div>':'')+(state.area==='gps'?notice('Nenhuma solicitação ao GPS do aparelho. Você pode simular autorização ou negar.','pin')+btn('Simular permissão negada','deny','', 'quiet'):'')+(state.kind==='venues'?'<div class="chips">'+['Todos','Casas de shows','Música ao vivo','Clubes'].map(c=>chip(c,'venue-type',c,state.venueType===c)).join('')+'</div>':'')+btn(state.kind==='events'?'Buscar eventos':'Buscar locais','radar-search','','solid')+'</div>'+(state.radarStatus==='denied'?notice('Permissão negada (simulação). Pesquise por cidade ou CEP.','pin'):state.radarStatus==='invalid'?notice('Use o CEP de teste 01000-000 ou altere para cidade.','pin'):state.radarStatus==='ready'?'<div class="panel stack"><div class="row"><h2>Resultados</h2>'+tag(rows.length+(state.kind==='events'?' eventos':' locais'))+'</div><label><span class="label">Filtrar resultados</span><input id="radar-query" placeholder="Artista, evento ou lugar" value="'+esc(state.radarQuery)+'"></label>'+(state.kind==='events'?'<div class="chips">'+chip('Para você','sort','recommended',state.sort==='recommended')+chip('Em breve','sort','upcoming',state.sort==='upcoming')+(state.area!=='city'?chip('Mais próximos','sort','nearby',state.sort==='nearby'):'')+'</div>':'')+map+(!rows.length?empty('Nenhum resultado','Tente ampliar o raio ou alterar a busca.','search'):state.kind==='events'?'<div class="grid">'+rows.map(eventCard).join('')+'</div>':'<div class="stack">'+rows.map(v=>'<div class="card row"><div><strong>'+esc(v.name)+'</strong><p>'+esc(v.type)+' · '+esc(v.city)+'</p></div>'+btn('Detalhes','venue',v.id)+'</div>').join('')+'</div>')+'</div>':'')+'</div>')}
-function profile(){return head('Seu perfil','Gerencie sua experiência, privacidade e plano de demonstração.')+'<div class="panel row"><span class="avatar" style="width:64px;height:64px;font-size:22px">WV</span><div style="flex:1"><h2>Perfil de teste</h2><p>Conta fictícia adulta · somente teste</p></div>'+tag(state.plan==='premium'?'Premium demo':'Free demo')+'</div><div class="section-title"><h2>Privacidade e aparência</h2></div><div class="panel">'+toggle('community',state.community,'Comunidade','Recomendações sem GPS.')+'<div class="divider"></div>'+toggle('radar',state.radar,'Radar','Consulta de lugares e eventos.')+'<div class="divider"></div>'+toggle('friends',state.friends,'Amizades','Descoberta de perfis com música em comum.')+'<div class="divider"></div>'+toggle('dating',state.dating,'Dating','Independente de Amizades.')+'<div class="divider"></div>'+toggle('theme',state.theme,'Tema adaptável','Paleta baseada em suas preferências musicais.')+'</div><div class="section-title"><h2>Plano de demonstração</h2></div><div class="panel stack"><p>Simule Free ou Premium para experimentar os limites do Radar. Nenhuma compra ou cobrança.</p><div class="chips">'+chip('Free','plan','free',state.plan==='free')+chip('Premium','plan','premium',state.plan==='premium')+'</div><p class="small">Free: 5 e 10 km. Premium: 25 e 50 km. Recursos de privacidade permanecem gratuitos.</p></div><div class="section-title"><h2>Sobre esta beta</h2></div><div class="panel stack">'+notice('Esta interface não verifica idade, não consulta GPS, não envia mensagens, não conecta streaming real e não realiza pagamentos. Todos os perfis e eventos são fictícios.')+btn('Abrir roteiro de teste','guide')+btn('Reiniciar demonstração','reset','','danger')+'</div>'}
-function renderContext(){const pct=Math.round(100*state.checked.length/tasks.length);$('#context').innerHTML='<div class="panel"><div class="row"><span class="eyebrow">SEU PERFIL DE TESTE</span>'+icon('shield')+'</div><div class="mini-track"><span class="avatar">WV</span><div><strong>Perfil de teste</strong><small>Adulto fictício · '+(state.plan==='premium'?'Premium':'Free')+'</small></div></div><div class="divider"></div><h3>Meus gêneros</h3><div class="chips">'+(state.genres.length?state.genres.slice(0,5).map(tag).join(''):'<small>Escolha seus gêneros.</small>')+'</div><div class="divider"></div><h3>Modos ativos</h3>'+[['community','Comunidade'],['friends','Amizades'],['dating','Dating'],['radar','Radar']].map(([k,l])=>'<div class="row" style="padding:5px 0"><span class="small">'+l+'</span><span class="'+(state[k]?'status':'small')+'">'+(state[k]?'Ativo':'Desligado')+'</span></div>').join('')+'<button class="quiet" data-tab="profile" style="width:100%;margin-top:13px">Preferências</button></div><div class="panel"><h3>Roteiro de teste</h3><div class="row"><span class="small">'+state.checked.length+' de '+tasks.length+' etapas</span><strong>'+pct+'%</strong></div><div class="progress"><span style="width:'+pct+'%"></span></div><p class="small">Use a beta para conferir a navegação e os fluxos de privacidade.</p>'+btn('Ver checklist','guide','','outline')+'</div>'}
-function render(){renderNav();const pal=state.theme?WaviaEngine.palette(state.genres):['#1a0a36','#280d4f','#151030'];document.documentElement.style.setProperty('--glow',pal[1]);$('#main').innerHTML=({community,library,match,radar,profile})[state.tab]();renderContext();persist()}
-function dialog(title,body){$('#modal-content').innerHTML='<div class="dialog-content"><h2>'+esc(title)+'</h2>'+body+'</div>';if(!$('#modal').open)$('#modal').showModal()}
+function profile(){return head('Seu perfil','Gerencie sua experiência, privacidade e plano de demonstração.')+'<div class="panel row"><span class="avatar" style="width:64px;height:64px;font-size:22px">WV</span><div style="flex:1"><h2>Perfil de teste</h2><p>Conta fictícia adulta · somente teste</p></div>'+tag(state.plan==='premium'?'Premium demo':'Free demo')+'</div><div class="section-title"><h2>Privacidade e aparência</h2></div><div class="panel">'+toggle('community',state.community,'Comunidade','Recomendações sem GPS.')+'<div class="divider"></div>'+toggle('radar',state.radar,'Radar','Consulta de lugares e eventos.')+'<div class="divider"></div>'+toggle('friends',state.friends,'Amizades','Descoberta de perfis com música em comum.')+'<div class="divider"></div>'+toggle('dating',state.dating,'Dating','Independente de Amizades.')+'<div class="divider"></div>'+toggle('theme',state.theme,'Tema adaptável','Paleta baseada em suas preferências musicais.')+'</div><div class="section-title"><h2>Plano de demonstração</h2></div><div class="panel stack"><p>Simule Free ou Premium para experimentar os limites do Radar. Nenhuma compra ou cobrança.</p><div class="chips">'+chip('Free','plan','free',state.plan==='free')+chip('Premium','plan','premium',state.plan==='premium')+'</div><p class="small">Free: 5 e 10 km. Premium: 25 e 50 km. Recursos de privacidade permanecem gratuitos.</p></div><div class="section-title"><h2>Sobre esta beta</h2></div><div class="panel stack">'+notice('Esta interface não verifica idade, não consulta GPS, não envia mensagens, não conecta streaming real e não realiza pagamentos. Todos os perfis e eventos são fictícios.')+btn('Abrir roteiro de teste','guide')+btn('Avaliar a beta','feedback')+btn('Reiniciar demonstração','reset','','danger')+'</div>'}
+
+function render(){
+  const focused=document.activeElement;
+  const action=focused?.dataset?.action, value=focused?.dataset?.value;
+  renderNav();const pal=state.theme?WaviaEngine.palette(state.genres):['#1a0a36','#280d4f','#151030'];document.documentElement.style.setProperty('--glow',pal[1]);$('#main').innerHTML=({community,library,match,radar,profile})[state.tab]();renderContext();persist();
+  if(action&&!focused.isConnected&&!$('#modal').open){
+    const control=[...document.querySelectorAll('button[data-action]')].find(b=>b.dataset.action===action&&b.dataset.value===value&&b.offsetWidth);
+    control?.focus({preventScroll:true});
+  }
+}
+function dialog(title,body){$('#modal').setAttribute('aria-label',title);$('#modal').scrollTop=0;$('#modal-content').innerHTML='<div class="dialog-content"><h2>'+esc(title)+'</h2>'+body+'</div>';if(!$('#modal').open)$('#modal').showModal()}
 function closeDialog(){if($('#modal').open)$('#modal').close()}
 function eventDialog(id){let e=catalog.find(x=>x.id===id);if(!e)return;dialog(e.title,tag('Evento fictício')+'<p>'+esc(e.city+' · '+e.venue+' · '+dateLabel(e))+'</p><p>'+esc(e.description)+'</p><div class="chips">'+e.genres.map(tag).join('')+'</div>'+notice('Nenhum evento, ingresso ou trajeto externo real está disponível neste ambiente.')+btn(state.saved.includes(id)?'Remover dos salvos':'Salvar evento','save',id,'solid'))}
-function guide(){dialog('Checklist da beta','<p>As etapas são marcadas automaticamente ao testar recursos. Você também pode marcar e desmarcar manualmente.</p><div class="check-list">'+tasks.map(([key,title])=>'<label><input type="checkbox" data-task="'+key+'" '+(state.checked.includes(key)?'checked':'')+'><span>'+esc(title)+'</span></label>').join('')+'</div>'+btn('Voltar ao app','close','','solid'))}
+
 function chatDialog(id,mode){const p=people.find(v=>v.id===id);if(!p||state.blocked.includes(id)||!state[mode]||!state.matches.some(v=>v.id===id&&v.mode===mode))return notify('Conversa indisponível.');const k=id+'|'+mode;dialog('Conversa com '+p.name,'<p class="small">Chat fictício, sem envio ou armazenamento remoto. Não informe dados pessoais.</p><div class="chat-log"><div class="bubble">Olá! O que você está ouvindo hoje?</div>'+(messages[k]||[]).map(x=>'<div class="bubble me">'+esc(x)+'</div><div class="bubble">Recebido na simulação.</div>').join('')+'</div><label><span class="label">Mensagem de teste</span><input id="chat-input" maxlength="200" placeholder="Escreva uma mensagem fictícia"></label>'+btn('Simular envio','send',k,'solid'))}
-function go(tab){if(!tabs.some(t=>t[0]===tab))return;state.tab=tab;if(tab==='community')done('community');render();window.scrollTo(0,0);$('#main').focus({preventScroll:true})}
+function go(tab){if(!tabs.some(t=>t[0]===tab))return;state.tab=tab;render();window.scrollTo(0,0);$('#main').focus({preventScroll:true})}
 function resetRadar(){state.radarStatus='idle';state.radarQuery=''}
 document.addEventListener('click',e=>{const el=e.target.closest('button[data-tab],button[data-action]');if(!el||el.disabled)return;if(el.dataset.tab){closeDialog();go(el.dataset.tab);return}const a=el.dataset.action,v=el.dataset.value;
 switch(a){
 case 'close':closeDialog();return;
 case 'guide':guide();return;
-case 'event':eventDialog(v);return;
+case 'event':
+  if(state.tab==='community'){done('community');renderContext();persist()}
+  eventDialog(v);return;
+case 'start':openStep(v);return;
+case 'feed':savedOnly=v==='saved';break;
+case 'feedback':feedbackDialog();return;
+case 'rate':
+  feedback.rating=Number(v);
+  $('.stars').innerHTML=stars();
+  $('.stars [aria-pressed="true"]').focus({preventScroll:true});
+  $('#modal [data-action="copy"]').disabled=false;
+  $('#copy-status').textContent='Nota escolhida · '+v+' de 5';
+  return;
+case 'copy':copyFeedback();return;
 case 'venue':{const x=venues.find(r=>r.id===v);if(x)dialog(x.name,'<p>'+esc(x.type+' · '+x.city)+'</p>'+notice('Este local e o mapa são simulados; não há endereço nem rota real.','pin'));return}
 case 'save':state.saved=state.saved.includes(v)?state.saved.filter(x=>x!==v):[...state.saved,v];notify(state.saved.includes(v)?'Evento salvo.':'Evento removido.');render();if($('#modal').open)eventDialog(v);return;
 case 'genre':state.genres=state.genres.includes(v)?state.genres.filter(x=>x!==v):[...state.genres,v];break;
@@ -100,14 +231,14 @@ case 'radius':if(Number(v)<=10||state.plan==='premium'){state.radius=Number(v);r
 case 'venue-type':state.venueType=v;break;
 case 'sort':state.sort=v;break;
 case 'deny':state.radarStatus='denied';done('location');break;
-case 'radar-search':if(state.area==='cep'&&state.cep.replace(/\D/g,'')!=='01000000'){state.radarStatus='invalid';break}state.radarStatus='ready';done('radar');break;
-case 'plan':state.plan=v;if(v==='free'&&state.radius>10)state.radius=10;resetRadar();done('plan');break;
+case 'radar-search':if(state.area==='cep'&&state.cep.replace(/\D/g,'')!=='01000000'){state.radarStatus='invalid';break}state.radarStatus='ready';if(state.kind==='events')done('radar');break;
+case 'plan':if(state.plan===v)return;state.plan=v;if(v==='free'&&state.radius>10)state.radius=10;resetRadar();done('plan');break;
 case 'reset':dialog('Reiniciar beta?','<p>Isso apaga suas escolhas de demonstração guardadas neste navegador.</p>'+btn('Reiniciar agora','reset-confirm','','danger')+btn('Cancelar','close'));return;
-case 'reset-confirm':state=defaults();messages={};try{localStorage.removeItem(storageKey)}catch{}closeDialog();go('community');notify('Beta reiniciada.');return;
+case 'reset-confirm':state=defaults();messages={};savedOnly=false;feedback={rating:0,area:'Geral',comment:''};try{localStorage.removeItem(storageKey)}catch{}closeDialog();go('community');notify('Beta reiniciada.');return;
 }
 render();
 });
-document.addEventListener('change',e=>{if(e.target.id==='city'){state.city=e.target.value;resetRadar();render()}if(e.target.matches('[data-task]')){const k=e.target.dataset.task;if(e.target.checked)done(k);else state.checked=state.checked.filter(x=>x!==k);renderContext();persist()}});
-document.addEventListener('input',e=>{if(e.target.id==='cep'){state.cep=e.target.value;return}if(e.target.id==='radar-query'){const pos=e.target.selectionStart;state.radarQuery=e.target.value;render();const next=$('#radar-query');if(next){next.focus();next.setSelectionRange(pos,pos)}}});
+document.addEventListener('change',e=>{if(e.target.id==='feedback-area'){feedback.area=e.target.value;$('#copy-status').textContent=''}if(e.target.id==='city'){state.city=e.target.value;resetRadar();render()}if(e.target.matches('[data-task]')){const k=e.target.dataset.task;if(e.target.checked)done(k);else state.checked=state.checked.filter(x=>x!==k);renderContext();$('#test-progress').innerHTML=progress();persist()}});
+document.addEventListener('input',e=>{if(e.target.id==='feedback-text'){feedback.comment=e.target.value;$('#copy-status').textContent=''}if(e.target.id==='cep'){state.cep=e.target.value;return}if(e.target.id==='radar-query'){const pos=e.target.selectionStart;state.radarQuery=e.target.value;render();const next=$('#radar-query');if(next){next.focus();next.setSelectionRange(pos,pos)}}});
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))closeDialog()});
 render();
