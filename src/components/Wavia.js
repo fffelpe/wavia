@@ -215,7 +215,7 @@ function Streams({me,update,library={}}){
  filtered.length>visible&&btn('Mostrar mais 10 faixas',()=>limit(n=>n+10)));
 }
 function Music({me,update,library}){
- const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false);
+ const [kind,K]=useState('artist'),[q,Q]=useState(''),[items,I]=useState([]),[msg,M]=useState(''),[busy,B]=useState(false),[detailBusy,DB]=useState(false);
  async function search(){
  if(busy||q.trim().length<2)return;
  B(true);I([]);M('Buscando…');
@@ -225,7 +225,27 @@ function Music({me,update,library}){
  if(!res.ok)throw Error();const data=await res.json();I(data.items);M(data.items.length?'':'Nada encontrado.');
  }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
  }
- const toggle=(kind,mbid,on)=>update('favorite',{kind,mbid,on});
+ async function details(kind,mbid){
+ if(detailBusy||!['artist','release'].includes(kind))return;
+ DB(true);M('Atualizando metadados…');
+ try{
+ const {data:{session}}=await db.auth.getSession();
+ if(!session)throw Error();
+ const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal:AbortSignal.timeout(20000),headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,id:mbid})});
+ if(!res.ok)throw Error();const data=await res.json();const item=data.items?.[0];
+ if(item?.id!==mbid)throw Error();
+ if(kind==='artist'){
+ const genres=(Array.isArray(item.genres)?item.genres:[]).filter(g=>typeof g?.name==='string'&&g.count>0).map(g=>g.name);
+ M(genres.length?'Gêneros do MusicBrainz: '+genres.slice(0,8).join(' · '):'O MusicBrainz não informou gêneros para este artista.');
+ }else{
+ const count=(Array.isArray(item.media)?item.media:[]).reduce((n,m)=>n+(Array.isArray(m.tracks)?m.tracks.length:0),0);
+ M(count?'Álbum atualizado • '+count+' faixas informadas pelo catálogo.':'O MusicBrainz não informou a lista de faixas.');
+ }
+ }catch{M('Não foi possível atualizar os detalhes. Seus favoritos permanecem salvos.')}finally{DB(false)}
+ }
+ async function toggle(kind,mbid,on){
+ if(await update('favorite',{kind,mbid,on})&&on&&['artist','release'].includes(kind))await details(kind,mbid);
+ }
  return box({gap:12},label('Sua biblioteca'),h(Streams,{me,update,library}),box(row,...Object.keys(kinds).map(k=>btn(kinds[k],()=>{K(k);I([]);M('')},kind===k,busy))),
  field('Nome ou título',q,x=>{Q(x);I([])},{maxLength:100,editable:!busy,onSubmitEditing:search}),
  btn('Buscar no MusicBrainz',search,true,busy||q.trim().length<2),!!msg&&txt(msg,15,gold),
@@ -233,8 +253,8 @@ function Music({me,update,library}){
  const saved=me.favorites.some(f=>f.kind===kind&&f.mbid===item.id);
  const info=[item['artist-credit']?.map(c=>c.name||c.artist?.name).join(', '),item.date,item.country,item.disambiguation].filter(Boolean).join(' · ');
  return h(View,{style:pad,key:item.id},box(row,kind==='release'&&h(Cover,{id:item.id}),box({flex:1},label(item.title||item.name),txt(info,14,muted))),
- btn(saved?'Remover dos favoritos':'Favoritar',()=>toggle(kind,item.id,!saved),!saved))}),
- label('Favoritos'),...me.favorites.map(f=>h(View,{key:f.kind+f.mbid,style:pad},box(row,f.kind==='release'&&h(Cover,{id:f.mbid}),txt(f.label,17,'white',true)),btn('Remover',()=>toggle(f.kind,f.mbid,false)))),
+ btn(saved?'Remover dos favoritos':'Favoritar',()=>toggle(kind,item.id,!saved),!saved,detailBusy))}),
+ label('Favoritos'),...me.favorites.map(f=>h(View,{key:f.kind+f.mbid,style:pad},box(row,f.kind==='release'&&h(Cover,{id:f.mbid}),txt(f.label,17,'white',true)),['artist','release'].includes(f.kind)&&btn('Atualizar metadados',()=>details(f.kind,f.mbid),false,detailBusy||busy),btn('Remover',()=>toggle(f.kind,f.mbid,false),false,detailBusy))),
  txt('Metadados do MusicBrainz • Capas do Cover Art Archive',13,muted));
 }
 

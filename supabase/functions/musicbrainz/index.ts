@@ -7,12 +7,22 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return reply({error:'POST'},405)
  const body=await req.json().catch(()=>null)
  const kind=body?.kind
+ const lookup=typeof body?.id==='string'?body.id.toLowerCase():''
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+ if(body?.id!==undefined&&(!uuid.test(lookup)||!['artist','release'].includes(kind)||body.q!==undefined||body.artist!==undefined))return reply({error:'Identificador inválido'},400)
  const q=typeof body?.q==='string'?body.q.normalize('NFC').trim().replace(/\s+/gu,' '):''
  const artist=kind==='recording'&&typeof body?.artist==='string'?body.artist.normalize('NFC').trim().replace(/\s+/gu,' '):''
  if(body?.artist!==undefined&&(!artist||artist.length>100||!/[\p{L}\p{N}]/u.test(artist)))return reply({error:'Artista inválido'},400)
- if(!['artist','release','recording'].includes(kind)||q.length<(artist?1:2)||q.length>100||!/[\p{L}\p{N}]/u.test(q))return reply({error:'Busca inválida'},400)
- const k=artist?'v2:recording:'+JSON.stringify([q.toLowerCase(),artist.toLowerCase()]):'v1:'+kind+':'+q.toLowerCase()
+ if(!lookup&&(!['artist','release','recording'].includes(kind)||q.length<(artist?1:2)||q.length>100||!/[\p{L}\p{N}]/u.test(q)))return reply({error:'Busca inválida'},400)
+ const k=lookup?'v3:details:'+kind+':'+lookup:artist?'v2:recording:'+JSON.stringify([q.toLowerCase(),artist.toLowerCase()]):'v1:'+kind+':'+q.toLowerCase()
  try{
+ // Require a real authenticated, currently age-verified account for each metadata call.
+ const authorization=req.headers.get('Authorization')||''
+ if(!/^Bearer [^\s]+$/i.test(authorization))return reply({error:'Autenticação necessária'},401)
+ const client=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{
+  auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:authorization}}})
+ const access=await client.rpc('wavia_access_status')
+ if(access.error||access.data?.age_status!=='verified')return reply({error:'Verificação de idade necessária'},403)
  for(let attempt=0;attempt<3;attempt++){
  for(let i=0;i<5;i++){
  const hit=await db.from('musicbrainz_cache').select('response').eq('cache_key',k).gt('expires_at',new Date().toISOString()).maybeSingle()
@@ -24,10 +34,10 @@ Deno.serve(async req=>{
  if(i===4)return reply({error:'Tente novamente'},429)
  await new Promise(r=>setTimeout(r,450))
  }
- const url=new URL('https://musicbrainz.org/ws/2/'+kind)
+ const url=new URL('https://musicbrainz.org/ws/2/'+kind+(lookup?'/'+lookup:''))
  const phrase=JSON.stringify(artist)
  const query=kind+':'+JSON.stringify(q)+(artist?' AND (artist:'+phrase+' OR artistname:'+phrase+' OR creditname:'+phrase+')':'')
- url.search=new URLSearchParams({query,fmt:'json',limit:artist?'25':'10'}).toString()
+ url.search=lookup?new URLSearchParams({fmt:'json',inc:kind==='artist'?'genres':'recordings+artist-credits+release-groups'}).toString():new URLSearchParams({query,fmt:'json',limit:artist?'25':'10'}).toString()
  const res=await fetch(url,{headers:{'User-Agent':'WAVIA/1.0 ( https://github.com/fffelpe )','Accept':'application/json'},signal:AbortSignal.timeout(10000)})
  if([503,429].includes(res.status)&&attempt<2){
  const delay=Number(res.headers.get('retry-after')||0)
@@ -37,9 +47,11 @@ Deno.serve(async req=>{
  continue
  }
  if(!res.ok)return reply({error:'MusicBrainz',status:res.status},502)
- const items=(await res.json())[kind+'s']
+ const result=await res.json()
+ if(lookup&&result?.id!==lookup)return reply({error:'Formato inesperado'},502)
+ const items=lookup?[result]:result[kind+'s']
  if(!Array.isArray(items))return reply({error:'Formato inesperado'},502)
- const saved=await db.rpc('mb_store',{k,kind,items})
+ const saved=lookup?await db.rpc('mb_store_details',{k,kind,item:result}):await db.rpc('mb_store',{k,kind,items})
  if(saved.error)throw saved.error
  return reply({cache:'miss',items})
  }
