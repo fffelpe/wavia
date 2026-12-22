@@ -50,8 +50,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs tests/beta.test.cjs",
-    "typecheck": "tsc --noEmit"
+    "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs tests/beta.test.cjs && npm run test:site",
+    "typecheck": "tsc --noEmit",
+    "test:site": "node site/check.cjs"
   },
   "private": true,
   "overrides": {

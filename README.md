@@ -47,6 +47,10 @@ Consulte os [limites de leitura e requisitos de autenticação](STREAMING.md) an
 
 Experimente a [beta privada de interface](docs/beta.md). A [WAVIA Beta nativa 0.3.0](docs/native-beta.md) está preparada para uma rodada controlada com 12 convidados, com dados simulados e feedback; ainda não tem build assinada nem publicação nas lojas. Consulte a [recomendação musical](docs/recommendations.md) e o [checklist de desenvolvimento](docs/roadmap.md).
 
+## Site institucional
+
+A página de apresentação tem uma demonstração do Radar com dados fictícios. Rode `npm run test:site` para gerar e verificar os arquivos estáticos. Consulte a [configuração de publicação](site/README.md).
+
 ## Desenvolvimento
 
 O aplicativo usa React Native, Expo Router e Supabase. Use Node.js 24 e npm.
