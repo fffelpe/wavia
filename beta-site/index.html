@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WAVIA — Inscrição para testes</title><meta name="robots" content="noindex,nofollow">
+<style>
+:root{color-scheme:dark;font-family:system-ui,Arial,sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#0b1020;color:#f6f7ff;display:grid;place-items:center;padding:24px}main{width:min(100%,520px);background:#151b30;border:1px solid #39425d;border-radius:22px;padding:clamp(22px,5vw,42px)}h1{font-size:2rem;margin:.2em 0}p{line-height:1.55;color:#cbd2e8}label{display:block;margin:22px 0 8px}input[type=email]{width:100%;padding:14px;border-radius:10px;background:#0c1223;border:1px solid #7a87ac;color:white;font-size:1rem}.consent{display:flex;gap:10px;align-items:start}.consent input{margin-top:5px}button{width:100%;margin-top:22px;padding:14px;border:0;border-radius:10px;background:#b9a2ff;color:#100b25;font-weight:700;font-size:1rem;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}small{color:#b6bed7}#status{min-height:2em}a{color:#d7c8ff}
+</style></head><body><main><small>WAVIA · FIND YOUR FREQUENCY</small><h1>Participe dos testes</h1>
+<p>Estamos preparando uma versão experimental do WAVIA para até 12 participantes. A inscrição não garante aprovação. O acesso ao aplicativo exigirá verificação de idade (18+).</p>
+<form id="signup"><label for="email">Seu e-mail</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+<label class="consent"><input id="consent" type="checkbox" required><span>Concordo com o uso do meu e-mail exclusivamente para análise da inscrição e contato sobre os testes. Poderei solicitar exclusão dos dados pelo canal de privacidade informado antes da abertura das inscrições.</span></label>
+<div id="challenge"></div><button id="send" disabled>Inscrições ainda não abertas</button><p id="status" role="status" aria-live="polite"></p></form>
+<p><small>Comunidade disponível após aprovação e verificação de idade. Dating e Radar começam desativados. Localização somente com permissão.</small></p></main>
+<script>
+'use strict';
+// Set SITE_KEY to the PUBLIC Cloudflare Turnstile site key only after privacy contact and WAF are configured.
+const SITE_KEY = '';
+const API = 'https://wavia-beta-api.felipemedia.workers.dev/beta/apply';
+const form = document.getElementById('signup'), button = document.getElementById('send'), status = document.getElementById('status');
+let widgetId;
+window.onTurnstileReady = function(){
+ if (!SITE_KEY) return;
+ widgetId = turnstile.render('#challenge', {sitekey:SITE_KEY, callback:()=>{button.disabled=false;}, 'expired-callback':()=>{button.disabled=true;}});
+ button.textContent='Solicitar participação';
+};
+if (SITE_KEY) {
+ const script=document.createElement('script');
+ script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileReady&render=explicit';
+ script.async=true;script.defer=true;document.head.appendChild(script);
+}
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if (!SITE_KEY || widgetId===undefined || button.disabled) return;
+ button.disabled=true;status.textContent='Enviando inscrição...';
+ try{
+  const res=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:form.email.value,privacyConsent:document.getElementById('consent').checked,turnstileToken:turnstile.getResponse(widgetId)})});
+  if(!res.ok) throw Error('Falha no envio');
+  form.reset();status.textContent='Inscrição recebida para análise. A seleção será comunicada por e-mail.';
+ }catch{status.textContent='Não foi possível enviar. Tente novamente mais tarde.';}
+ finally{turnstile.reset(widgetId);}
+});
+</script></body></html>
