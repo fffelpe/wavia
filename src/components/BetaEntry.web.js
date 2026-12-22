@@ -58,7 +58,14 @@ export default function BetaEntry(){
     return ()=>{clearInterval(timer);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check)};
   },[status,run]);
   if(origin && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))return <WaviaBeta/>;
-  if(status==='verified'&&origin===beta)return <WaviaBeta verified onLogout={()=>{
+  if(status==='verified'&&origin===beta)return <WaviaBeta verified onFeedback={async (rating,comment)=>{
+    const res=await fetch('/beta/age/feedback',{method:'POST',credentials:'same-origin',cache:'no-store',
+      redirect:'error',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rating,comment})});
+    const data=await res.json();
+    if(res.status===401||res.status===403){setStatus('blocked');throw Error('Acesso encerrado');}
+    if(!res.ok||data.status!=='saved')throw Error('Avaliação não salva');
+  }} onLogout={()=>{
     if(!busy&&window.confirm('Encerrar o acesso? Para voltar, você precisará de outro convite.')){
       setStatus('checking');void run('logout');
     }
