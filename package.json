@@ -39,7 +39,8 @@
     "@types/react": "~19.3.4",
     "eslint": "^10.17.0",
     "typescript": "~6.0.3",
-    "@eslint/compat": "2.1.1"
+    "@eslint/compat": "2.1.1",
+    "eslint-import-resolver-typescript": "3.10.1"
   },
   "scripts": {
     "start": "expo start",
