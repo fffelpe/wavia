@@ -33,4 +33,5 @@ const headers = read('site/_headers');
 for (const control of ["default-src 'none'", "frame-ancestors 'none'", "connect-src 'none'", 'geolocation=()', 'camera=()', 'microphone=()']) {
   assert.ok(headers.includes(control), 'Keep static public-site control: ' + control);
 }
+assert.match(read('cloudflare/wrangler.toml'), /^WAVIA_BETA_AGE_ENABLED\s*=\s*"false"\s*$/m, 'Keep hosted verification off until configured');
 console.log('WAVIA beta security invariants: PASS (structural checks only)');

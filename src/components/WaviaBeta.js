@@ -31,8 +31,8 @@ function DemoMap({items,kind,onSelect}) {
   <Text style={styles.mapFooter}>Somente locais fictícios · sem GPS</Text>
  </View>;
 }
-export default function WaviaBeta() {
- const [state,dispatch]=useReducer(reduce,undefined,initial);
+export default function WaviaBeta({ verified = false, onLogout } = {}) {
+ const [state,dispatch]=useReducer(reduce,verified,v=>v?reduce(initial(),{type:'enter',adult:true}):initial());
  const [adult,setAdult]=useState(false),[modal,setModal]=useState(null),[rating,setRating]=useState(0),[comment,setComment]=useState(''),[chat,setChat]=useState(''),[notice,setNotice]=useState(''),[report,setReport]=useState('');
  const events=useMemo(()=>catalog(),[]);
  const recommended=community(state,events), results=radarResults(state,events), matches=suggestions(state);
@@ -125,6 +125,7 @@ export default function WaviaBeta() {
    <View style={styles.track}><View style={[styles.progress,{width:100*state.checked.length/tasks.length+'%'}]}/></View>
    {tasks.map(([id,label])=><Pressable key={id} accessibilityRole="checkbox" accessibilityState={{checked:state.checked.includes(id)}} onPress={()=>act('task',id)} style={styles.checkRow}><View style={[styles.check,state.checked.includes(id)&&styles.checkOn]}><Text style={styles.checkText}>{state.checked.includes(id)?'✓':''}</Text></View><Text style={styles.body}>{label}</Text></Pressable>)}
    <Button label="Enviar feedback" onPress={()=>open('feedback')}/>
+   {verified&&<Button label="Encerrar acesso neste aparelho" secondary onPress={onLogout}/>}
    <Button label="Reiniciar teste" secondary onPress={()=>open('reset')}/>
    <Text style={styles.muted}>WAVIA Beta 0.3.0 · 12 convidados · Dados fictícios. As escolhas desta sessão não são persistidas.</Text>
   </>;
@@ -135,7 +136,7 @@ export default function WaviaBeta() {
   if(type==='venue')return <><Text style={styles.h2}>{item.name}</Text><Text style={styles.body}>{item.city} · {item.category}</Text><Note>Local fictício. O mapa nesta beta é ilustrativo; nenhum serviço de mapas é acionado.</Note></>;
   if(type==='block')return <><Text style={styles.h2}>Bloquear {item.name}?</Text><Text style={styles.body}>O perfil será ocultado nas duas modalidades e as conversas simuladas serão removidas.</Text><Button label="Confirmar bloqueio" onPress={()=>{act('vote',item.id,{vote:'block'});close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
   if(type==='chat')return <><Text style={styles.h2}>Conversa com {people.find(p=>p.id===item.id).name}</Text><Note>Conversa fictícia. As mensagens ficam apenas nesta sessão e não são enviadas.</Note>{(state.messages[item.id+'|'+item.mode]||[]).map((m,i)=><View key={i} style={styles.bubble}><Text style={styles.body}>{m}</Text></View>)}<TextInput accessibilityLabel="Mensagem fictícia" style={styles.input} placeholder="Escreva uma mensagem de teste" placeholderTextColor={muted} value={chat} onChangeText={setChat} maxLength={200}/><Button label="Simular envio" disabled={!chat.trim()||!canChat(state,item.id,item.mode)} onPress={()=>{act('message',chat,{id:item.id,mode:item.mode});setChat('');}}/></>;
-  if(type==='reset')return <><Text style={styles.h2}>Recomeçar a beta?</Text><Text style={styles.body}>Suas escolhas, conversas e o roteiro desta sessão serão apagados.</Text><Button label="Reiniciar" onPress={()=>{act('reset');setAdult(false);setRating(0);setComment('');close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
+  if(type==='reset')return <><Text style={styles.h2}>Recomeçar a beta?</Text><Text style={styles.body}>Suas escolhas, conversas e o roteiro desta sessão serão apagados.</Text><Button label="Reiniciar" onPress={()=>{act('reset');if(verified)dispatch({type:'enter',adult:true});setAdult(false);setRating(0);setComment('');close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
   return <><Text style={styles.h2}>Sua avaliação</Text><Note>Não inclua nomes completos, contatos, senhas, localização ou outros dados pessoais. Apenas a nota, as etapas concluídas e o comentário entram no relatório.</Note><Text style={styles.label}>Nota de 1 a 5</Text><View style={styles.chips}>{[1,2,3,4,5].map(n=><Chip key={n} label={String(n)} selected={rating===n} onPress={()=>setRating(n)}/>)}</View><TextInput accessibilityLabel="Comentário sobre a beta" multiline maxLength={1000} style={[styles.input,styles.comment]} placeholder="O que funcionou? O que precisa melhorar?" placeholderTextColor={muted} value={comment} onChangeText={setComment}/><Button label={Platform.OS==='web'?'Gerar relatório':'Compartilhar avaliação'} onPress={shareFeedback}/>{notice&&<Text style={styles.muted}>{notice}</Text>}{report&&<Text selectable style={styles.body}>{report}</Text>}</>;
  }
  return <LinearGradient colors={colors} style={styles.screen}><SafeAreaView style={styles.screen}><StatusBar style="light"/>

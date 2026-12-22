@@ -7,6 +7,9 @@ const read = file => fs.readFileSync(path.join(__dirname,'public',file),'utf8');
 const html = read('index.html');
 for(const [,id] of html.matchAll(/href="#([^"]+)"/g))assert.ok(html.includes('id="'+id+'"'));
 assert.doesNotMatch(html, /<form|<iframe|<script[^>]+src="https:|teste\.joinwavia/);
+assert.ok(html.includes('name="twitter:site" content="@joinwavia"'));
+assert.ok(html.includes('href="https://x.com/joinwavia"'));
+assert.ok(html.includes('property="og:locale" content="pt_BR"'));
 const buttons = Array.from({length:4},()=>({
   addEventListener(key, fn){assert.equal(key,'click');this.click=fn},
   setAttribute(key,value){assert.equal(key,'aria-pressed');this.selected=value}

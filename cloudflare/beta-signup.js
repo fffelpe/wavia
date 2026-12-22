@@ -5,7 +5,7 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
 });
 const b64 = bytes => btoa(String.fromCharCode(...bytes));
-async function sha256(input) {
+export async function sha256(input) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(input))))
     .map(v => v.toString(16).padStart(2, '0')).join('');
 }
@@ -17,7 +17,7 @@ async function encryptEmail(email, base64key) {
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(email));
   return { email_ciphertext: b64(new Uint8Array(ciphertext)), email_iv: b64(iv) };
 }
-async function turso(env, requests) {
+export async function turso(env, requests) {
   const url = new URL(env.TURSO_DATABASE_URL.replace(/^libsql:/, 'https:'));
   if (url.protocol !== 'https:' || !url.hostname.endsWith('.turso.io') || url.username || url.password || url.port || url.pathname !== '/' || url.search || url.hash) throw Error('Invalid Turso URL');
   url.pathname = '/v2/pipeline';
