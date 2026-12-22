@@ -33,6 +33,8 @@ async function turso(env, requests) {
 }
 export async function handleBetaApplication(request, env) {
   if (request.method !== 'POST') return response({ error: 'method_not_allowed' }, 405);
+  // Fail closed: a public form alone must never enable accepting personal data.
+  if (env.WAVIA_SIGNUPS_OPEN !== 'true') return response({ error: 'signups_closed' }, 403);
   const required = ['WAVIA_ENV', 'TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN', 'WAVIA_EMAIL_PEPPER', 'WAVIA_EMAIL_AES_KEY', 'TURNSTILE_SECRET_KEY', 'WAVIA_BETA_ORIGIN'];
   if (required.some(k => !env[k]) || env.WAVIA_ENV !== 'beta') return response({ error: 'unavailable' }, 503);
   if (request.headers.get('origin') !== env.WAVIA_BETA_ORIGIN) return response({ error: 'forbidden' }, 403);
