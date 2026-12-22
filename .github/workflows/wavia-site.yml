@@ -34,5 +34,5 @@ jobs:
           set -euo pipefail
           diff -u <(printf '%s\n' 404.html _headers demo.js index.html style.css wave.svg | sort) <(find site/public -type f -printf '%P\n' | sort)
           grep -q 'https://joinwavia.social/' site/public/index.html
-          grep -q 'Inscrições\|inscrições' site/public/index.html
-          grep -q 'connect-src.*none' site/public/_headers
+          grep -Fq 'As inscrições ainda estão fechadas.' site/public/index.html
+          grep -Fq "default-src 'none'" site/public/_headers
