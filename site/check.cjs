@@ -10,6 +10,10 @@ assert.doesNotMatch(html, /<form|<iframe|<script[^>]+src="https:|teste\.joinwavi
 assert.ok(html.includes('name="twitter:site" content="@joinwavia"'));
 assert.ok(html.includes('href="https://x.com/joinwavia"'));
 assert.ok(html.includes('property="og:locale" content="pt_BR"'));
+const stores=html.match(/<ul class="stores"[^>]*>([\s\S]*?)<\/ul>/)[1];
+assert.doesNotMatch(stores, /<a\b|<button\b|href=|onclick=/);
+assert.equal((stores.match(/<svg aria-hidden="true"/g)||[]).length,2);
+for(const name of ['App Store','Google Play'])assert.ok(stores.includes('<small>Em breve</small><strong>'+name+'</strong>'));
 const buttons = Array.from({length:4},()=>({
   addEventListener(key, fn){assert.equal(key,'click');this.click=fn},
   setAttribute(key,value){assert.equal(key,'aria-pressed');this.selected=value}
