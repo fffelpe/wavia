@@ -9,7 +9,7 @@ async function fixture(t){
  const {sha256}=await import('../cloudflare/beta-signup.js');
  const db=new DatabaseSync(':memory:');
  t.after(()=>db.close());
- for(const file of ['schema','004_beta_age'])db.exec(fs.readFileSync('turso/'+file+'.sql','utf8'));
+ for(const file of ['schema','004_beta_age','005_beta_feedback'])db.exec(fs.readFileSync('turso/'+file+'.sql','utf8'));
  db.exec("INSERT INTO beta_applicants(id,email_hash,status) VALUES('a','hash','approved'); INSERT INTO beta_members(id,applicant_id) VALUES('m','a')");
  const code='a'.repeat(64);
  db.prepare("INSERT INTO beta_access(member_id,seat,invite_hash,expires_at) VALUES('m',1,?,unixepoch()+3600)").run(await sha256(code));
@@ -37,7 +37,7 @@ async function fixture(t){
   return Response.json({...session,...result});
  });
  async function run(action,overrides={},options={}){
-  const headers={origin,cookie,...(action==='claim'?{authorization:'Bearer '+code}:{})};
+  const headers={origin,cookie,...(action==='feedback'?{'content-type':'application/json'}:{}),...(action==='claim'?{authorization:'Bearer '+code}:{})};
   const res=await worker.fetch(new Request(origin+'/beta/age/'+action,{method:'POST',headers,...options}),{...env,...overrides});
   const set=res.headers.get('set-cookie');
   if(set){assert.match(set,/HttpOnly; Secure; SameSite=Strict/);cookie=set.split(';')[0]}
@@ -102,4 +102,29 @@ test('revoked, expired or disabled seats and logout stop access',async t=>{
  assert.equal(await status('status'),'blocked');
  assert.equal(await status('logout'),'invite');
  assert.equal(db.prepare('SELECT session_hash FROM beta_access').get().session_hash,null);
+});
+
+test('feedback requires an active verified member and persists one editable evaluation',async t=>{
+ const {run,status,db}=await fixture(t);
+ const submit=(payload,options={})=>run('feedback',{}, {body:JSON.stringify(payload),...options});
+ assert.equal((await submit({rating:5})).status,401);
+ await status('claim');
+ assert.equal((await submit({rating:5})).status,403);
+ await status('start');
+ assert.equal(await status('status'),'verified');
+ assert.equal((await submit({rating:0})).status,400);
+ assert.equal((await submit({rating:4.5})).status,400);
+ assert.equal((await submit({rating:5,member_id:'other'})).status,400);
+ assert.equal((await submit({rating:5,comment:'a'.repeat(1001)})).status,400);
+ assert.equal((await submit({rating:5,comment:'😀'.repeat(1100)})).status,413);
+ assert.equal((await submit({rating:5},{headers:{origin:'https://other.example','content-type':'application/json'}})).status,403);
+ assert.equal((await submit({rating:5,comment:'  Ótimo teste  '})).status,200);
+ assert.deepEqual({...db.prepare('SELECT member_id,rating,comment FROM beta_feedback').get()},
+   {member_id:'m',rating:5,comment:'Ótimo teste'});
+ assert.equal((await submit({rating:3})).status,200);
+ assert.deepEqual({...db.prepare('SELECT member_id,rating,comment FROM beta_feedback').get()},
+   {member_id:'m',rating:3,comment:''});
+ db.exec("UPDATE age_checks SET status='revoked'");
+ assert.equal((await submit({rating:1})).status,403);
+ assert.equal(db.prepare('SELECT rating FROM beta_feedback').get().rating,3);
 });

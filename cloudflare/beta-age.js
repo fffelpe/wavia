@@ -90,6 +90,44 @@ async function check(env,hash) {
   return ok && await verifiedMember(env,hash)?reply('verified'):deny();
 }
 
+// Only the authenticated member can submit a single editable evaluation.
+export async function saveFeedback(request,env,hash) {
+  if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')
+    return reply('invalid_request',415);
+  if(!request.body||Number(request.headers.get('content-length')||0)>4096)
+    return reply('invalid_request',400);
+  let payload;
+  try {
+    const reader=request.body.getReader(), bytes=new Uint8Array(4096);
+    let size=0;
+    try {
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(size+value.byteLength>bytes.length){
+          void reader.cancel().catch(()=>{});
+          return reply('invalid_request',413);
+        }
+        bytes.set(value,size);size+=value.byteLength;
+      }
+    } finally {reader.releaseLock();}
+    payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
+  }catch{return reply('invalid_request',400);}
+  if(!payload||Array.isArray(payload)||typeof payload!=='object'||
+    Object.keys(payload).some(k=>!['rating','comment'].includes(k))||
+    !Number.isInteger(payload.rating)||payload.rating<1||payload.rating>5||
+    (payload.comment!==undefined&&(typeof payload.comment!=='string'||payload.comment.length>1000)))
+    return reply('invalid_request',400);
+  // Authorization and write are a single statement, including expiry and revocation.
+  // No client member ID is accepted and no report or profile is returned.
+  const saved=await query(env,`INSERT INTO beta_feedback(member_id,rating,comment)
+    SELECT member_id,CAST(? AS INTEGER),? FROM beta_eligible WHERE session_hash=? AND `+approved+`
+    ON CONFLICT(member_id) DO UPDATE SET rating=excluded.rating,comment=excluded.comment,
+    updated_at=CURRENT_TIMESTAMP RETURNING member_id`,
+    String(payload.rating),(payload.comment||'').trim(),hash);
+  return saved?reply('saved'):deny();
+}
+
 export async function handleAge(request,env) {
   const url=new URL(request.url), action=url.pathname.slice('/beta/age/'.length);
   if(env.WAVIA_ENV!=='beta'||env.WAVIA_BETA_AGE_ENABLED!=='true'||url.origin!==host||env.WAVIA_BETA_ORIGIN!==host)
@@ -97,8 +135,8 @@ export async function handleAge(request,env) {
   // The redirect is untrusted. It never writes a verdict or echoes a session ID.
   if(action==='return' && request.method==='GET')
     return new Response(null,{status:303,headers:{...headers,location:host+'/'}});
-  if(!['claim','start','status','logout'].includes(action))return reply('not_found',404);
-  if(request.method!=='POST'||request.headers.get('origin')!==host||url.search||request.body!==null)return deny();
+  if(!['claim','start','status','logout','feedback'].includes(action))return reply('not_found',404);
+  if(request.method!=='POST'||request.headers.get('origin')!==host||url.search||(action!=='feedback'&&request.body!==null))return deny();
   if(!env.YOTI_API_KEY||!idPattern.test(env.YOTI_SDK_ID)||!env.TURSO_AUTH_TOKEN||!env.TURSO_DATABASE_URL)return unavailable();
   try {
     if(action==='claim'){
@@ -113,6 +151,7 @@ export async function handleAge(request,env) {
     const token=(request.headers.get('cookie')||'').split(/;\s*/).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1);
     if(!secretPattern.test(token))return reply('invite',401);
     const hash=await sha256(token);
+    if(action==='feedback')return await saveFeedback(request,env,hash);
     if(action==='logout'){
       await query(env,'UPDATE beta_access SET session_hash=NULL,yoti_id=NULL,attempt=NULL WHERE session_hash=? RETURNING member_id',hash);
       return reply('invite',200,{},setCookie('',0));
