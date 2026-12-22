@@ -1,2 +1,3 @@
 const expo = require('eslint-config-expo/flat');
-module.exports = [...expo, { ignores: ['dist/**', 'supabase/functions/**', 'gateway/**', 'tests/**'] }];
+const { fixupConfigRules } = require('@eslint/compat');
+module.exports = [...fixupConfigRules(expo), { ignores: ['dist/**', 'supabase/functions/**', 'gateway/**', 'tests/**'] }];

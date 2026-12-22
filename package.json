@@ -38,7 +38,8 @@
   "devDependencies": {
     "@types/react": "~19.3.4",
     "eslint": "^10.17.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "@eslint/compat": "2.1.1"
   },
   "scripts": {
     "start": "expo start",
@@ -50,5 +51,13 @@
     "test": "node tests.cjs && node --test tests/stream.test.cjs tests/mobile.test.cjs tests/beta.test.cjs",
     "typecheck": "tsc --noEmit"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "simple-plist": {
+      "plist": "5.0.1"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.18"
+    }
+  }
 }
