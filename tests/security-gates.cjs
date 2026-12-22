@@ -19,5 +19,5 @@ assert.match(gateway, /if\(!isVerified\(await accountAccess\(req\)\)\)/, 'Stream
 assert.match(gateway, /if\(!user\)return reply\(401\)/, 'Gateway must reject unauthenticated requests');
 assert.match(social, /wavia_private/, 'Private-region migration must exist');
 assert.match(workflow, /npm audit --omit=dev --audit-level=high/, 'Dependency audit must not be bypassed');
-assert.match(workflow, /gitleaks\/gitleaks-action@v2/, 'Secret scanning must remain enabled');
+assert.match(workflow, /^\s*uses:\s+gitleaks\/gitleaks-action@v3\s*$/m, 'Secret scanning must remain enabled');
 console.log('WAVIA beta security invariants: PASS (structural checks only)');
