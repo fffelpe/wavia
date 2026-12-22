@@ -31,9 +31,10 @@ function DemoMap({items,kind,onSelect}) {
   <Text style={styles.mapFooter}>Somente locais fictícios · sem GPS</Text>
  </View>;
 }
-export default function WaviaBeta({ verified = false, onLogout } = {}) {
+export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {}) {
  const [state,dispatch]=useReducer(reduce,verified,v=>v?reduce(initial(),{type:'enter',adult:true}):initial());
  const [adult,setAdult]=useState(false),[modal,setModal]=useState(null),[rating,setRating]=useState(0),[comment,setComment]=useState(''),[chat,setChat]=useState(''),[notice,setNotice]=useState(''),[report,setReport]=useState('');
+ const [feedbackBusy,setFeedbackBusy]=useState(false);
  const events=useMemo(()=>catalog(),[]);
  const recommended=community(state,events), results=radarResults(state,events), matches=suggestions(state);
  const colors=state.theme?palette(state.genres):['#19112f','#211638','#111025'];
@@ -53,6 +54,15 @@ export default function WaviaBeta({ verified = false, onLogout } = {}) {
   <Pressable accessibilityRole="button" accessibilityLabel={state.saved.includes(e.id)?'Remover dos salvos':'Salvar '+e.title} onPress={()=>act('save',e.id)} hitSlop={10}><Text style={styles.save}>{state.saved.includes(e.id)?'★':'☆'}</Text></Pressable>
  </View>;
  async function shareFeedback(){
+  if(onFeedback){
+    if(feedbackBusy)return;
+    if(!Number.isInteger(rating)||rating<1||rating>5){setNotice('Escolha uma nota de 1 a 5.');return;}
+    setFeedbackBusy(true);setNotice('Enviando avaliação…');
+    try {await onFeedback(rating,comment);setNotice('Avaliação salva. Você pode atualizá-la durante o teste.');}
+    catch {setNotice('Não foi possível confirmar o envio. Tente novamente.');}
+    finally {setFeedbackBusy(false);}
+    return;
+  }
   const text=feedback(state,rating,comment);
   if(!text){setNotice('Escolha uma nota e escreva um comentário.');return;}
   setReport(text);
@@ -137,7 +147,7 @@ export default function WaviaBeta({ verified = false, onLogout } = {}) {
   if(type==='block')return <><Text style={styles.h2}>Bloquear {item.name}?</Text><Text style={styles.body}>O perfil será ocultado nas duas modalidades e as conversas simuladas serão removidas.</Text><Button label="Confirmar bloqueio" onPress={()=>{act('vote',item.id,{vote:'block'});close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
   if(type==='chat')return <><Text style={styles.h2}>Conversa com {people.find(p=>p.id===item.id).name}</Text><Note>Conversa fictícia. As mensagens ficam apenas nesta sessão e não são enviadas.</Note>{(state.messages[item.id+'|'+item.mode]||[]).map((m,i)=><View key={i} style={styles.bubble}><Text style={styles.body}>{m}</Text></View>)}<TextInput accessibilityLabel="Mensagem fictícia" style={styles.input} placeholder="Escreva uma mensagem de teste" placeholderTextColor={muted} value={chat} onChangeText={setChat} maxLength={200}/><Button label="Simular envio" disabled={!chat.trim()||!canChat(state,item.id,item.mode)} onPress={()=>{act('message',chat,{id:item.id,mode:item.mode});setChat('');}}/></>;
   if(type==='reset')return <><Text style={styles.h2}>Recomeçar a beta?</Text><Text style={styles.body}>Suas escolhas, conversas e o roteiro desta sessão serão apagados.</Text><Button label="Reiniciar" onPress={()=>{act('reset');if(verified)dispatch({type:'enter',adult:true});setAdult(false);setRating(0);setComment('');close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
-  return <><Text style={styles.h2}>Sua avaliação</Text><Note>Não inclua nomes completos, contatos, senhas, localização ou outros dados pessoais. Apenas a nota, as etapas concluídas e o comentário entram no relatório.</Note><Text style={styles.label}>Nota de 1 a 5</Text><View style={styles.chips}>{[1,2,3,4,5].map(n=><Chip key={n} label={String(n)} selected={rating===n} onPress={()=>setRating(n)}/>)}</View><TextInput accessibilityLabel="Comentário sobre a beta" multiline maxLength={1000} style={[styles.input,styles.comment]} placeholder="O que funcionou? O que precisa melhorar?" placeholderTextColor={muted} value={comment} onChangeText={setComment}/><Button label={Platform.OS==='web'?'Gerar relatório':'Compartilhar avaliação'} onPress={shareFeedback}/>{notice&&<Text style={styles.muted}>{notice}</Text>}{report&&<Text selectable style={styles.body}>{report}</Text>}</>;
+  return <><Text style={styles.h2}>Sua avaliação</Text><Note>Não inclua nomes completos, contatos, senhas, localização ou outros dados pessoais. {onFeedback?'Apenas a nota e o comentário são enviados.':'Apenas a nota, as etapas concluídas e o comentário entram no relatório.'}</Note><Text style={styles.label}>Nota de 1 a 5</Text><View style={styles.chips}>{[1,2,3,4,5].map(n=><Chip key={n} label={String(n)} selected={rating===n} onPress={()=>setRating(n)}/>)}</View><TextInput accessibilityLabel="Comentário sobre a beta" multiline maxLength={1000} style={[styles.input,styles.comment]} placeholder="O que funcionou? O que precisa melhorar?" placeholderTextColor={muted} value={comment} onChangeText={setComment}/><Button label={onFeedback?(feedbackBusy?'Enviando…':'Enviar avaliação'):Platform.OS==='web'?'Gerar relatório':'Compartilhar avaliação'} disabled={feedbackBusy} onPress={shareFeedback}/>{notice&&<Text style={styles.muted}>{notice}</Text>}{report&&<Text selectable style={styles.body}>{report}</Text>}</>;
  }
  return <LinearGradient colors={colors} style={styles.screen}><SafeAreaView style={styles.screen}><StatusBar style="light"/>
   {!state.entered?<ScrollView contentContainerStyle={styles.gate}><Text style={styles.brand}>WAVIA</Text><Text style={styles.tagline}>Find your frequency.</Text><View style={styles.gateHero}><Image source={{uri:hero}} contentFit="cover" style={StyleSheet.absoluteFillObject}/><LinearGradient colors={['#110b1900','#150d29e0']} style={styles.heroContent}><Text style={styles.heroTitle}>A música aproxima.</Text><Text style={styles.heroDescription}>Descubra eventos e pessoas pela música que você ama.</Text></LinearGradient></View><Text style={styles.h2}>Beta para convidados 18+</Text><Note>Esta versão usa perfis, eventos e localizações fictícios. Nenhuma conta real é conectada. A confirmação abaixo não substitui a verificação de idade.</Note><Toggle title="Confirmo que tenho 18 anos ou mais" value={adult} onChange={setAdult}/><Button disabled={!adult} label="Explorar WAVIA Beta" onPress={()=>dispatch({type:'enter',adult})}/><Text style={styles.muted}>0.3.0 · 12 participantes · Ambiente de demonstração</Text></ScrollView>:<>
