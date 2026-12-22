@@ -130,14 +130,14 @@ test('MusicBrainz function scopes searches and cache by artist, preserving manua
  const db={
   from(){return {select(){return this},eq(k,v){this.id=v;return this},gt(){return this},
    maybeSingle(){return {data:cache.has(this.id)?{response:cache.get(this.id)}:null}}}},
-  rpc(name,args){if(name==='mb_store')cache.set(args.k,args.items);return {data:true}}
+  rpc(name,args){if(name==='wavia_access_status')return {data:{age_status:'verified'}};if(name==='mb_store')cache.set(args.k,args.items);return {data:true}}
  };
  vm.runInNewContext(stripTypeScriptTypes(source),{
   Deno:{env:{get:()=>''},serve:fn=>{handler=fn}},createClient:()=>db,Response,URL,URLSearchParams,AbortSignal,console,
   fetch:async url=>{queries.push(url.searchParams.get('query'));return ok({recordings:[hit]})}
  });
  async function run(body){
-  return handler(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({kind:'recording',...body})}));
+  return handler(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer fixture'},body:JSON.stringify({kind:'recording',...body})}));
  }
  assert.equal((await run({q:'X',artist:'A'})).status,200);
  assert.equal((await (await run({q:'X',artist:'a'})).json()).cache,'hit');
