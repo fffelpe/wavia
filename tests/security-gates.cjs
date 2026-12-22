@@ -19,5 +19,18 @@ assert.match(gateway, /if\(!isVerified\(await accountAccess\(req\)\)\)/, 'Stream
 assert.match(gateway, /if\(!user\)return reply\(401\)/, 'Gateway must reject unauthenticated requests');
 assert.match(social, /wavia_private/, 'Private-region migration must exist');
 assert.match(workflow, /npm audit --omit=dev --audit-level=high/, 'Dependency audit must not be bypassed');
-assert.match(workflow, /^\s*uses:\s+gitleaks\/gitleaks-action@v3\s*$/m, 'Secret scanning must remain enabled');
+assert.match(workflow, /uses:\s+gitleaks\/gitleaks-action@[0-9a-f]{40}\b/, 'Secret scanning must remain enabled and pinned');
+for (const file of fs.readdirSync(path.join(__dirname, '../.github/workflows')).filter(name => /\.ya?ml$/.test(name))) {
+  for (const [, action] of read('.github/workflows/' + file).matchAll(/^\s*(?:-\s+)?uses:\s+['"]?([^\s'"]+)/gm)) {
+    if (!action.startsWith('./')) assert.match(action, /@[0-9a-f]{40}$/, 'Pin non-local actions: ' + file);
+  }
+}
+const ignores = read('.gitignore').split(/\r?\n/);
+for (const rule of ['.dev.vars', '.dev.vars.*', '.wrangler/']) assert.ok(ignores.includes(rule), 'Keep Worker development secrets out of Git');
+assert.match(read('cloudflare/wrangler.toml'), /^WAVIA_BETA_SIGNUP_ENABLED\s*=\s*"false"\s*$/m, 'Keep beta signup disabled by default');
+assert.match(read('cloudflare/worker.js'), /redirect:\s*'error'/, 'Never follow redirects from the diagnostic database endpoint');
+const headers = read('site/_headers');
+for (const control of ["default-src 'none'", "frame-ancestors 'none'", "connect-src 'none'", 'geolocation=()', 'camera=()', 'microphone=()']) {
+  assert.ok(headers.includes(control), 'Keep static public-site control: ' + control);
+}
 console.log('WAVIA beta security invariants: PASS (structural checks only)');
