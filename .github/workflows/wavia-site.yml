@@ -1,0 +1,38 @@
+name: WAVIA • Validação do site público
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'src/streaming/**'
+      - '.github/workflows/wavia-site.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'src/streaming/**'
+      - '.github/workflows/wavia-site.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build site and test all Radar filters
+        run: node site/check.cjs
+      - name: Verify the public artifact contains only the institutional site
+        shell: bash
+        run: |
+          set -euo pipefail
+          diff -u <(printf '%s\n' 404.html _headers demo.js index.html style.css wave.svg | sort) <(find site/public -type f -printf '%P\n' | sort)
+          grep -q 'https://joinwavia.social/' site/public/index.html
+          grep -Fq 'As inscrições ainda estão fechadas.' site/public/index.html
+          grep -Fq "default-src 'none'" site/public/_headers
