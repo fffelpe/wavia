@@ -34,7 +34,7 @@ create table wavia_private.events(id int);
 grant select on wavia_private.members to anon,authenticated;
 grant update on wavia_private.registration to public;
 \ir ../supabase/migrations/20261223183000_private_table_rls.sql
-do $
+do $checks$
 declare t regclass;
 begin
  foreach t in array array['wavia_private.mb_gate'::regclass,
@@ -51,7 +51,7 @@ begin
    assert not has_table_privilege('anon',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');
    assert not has_table_privilege('authenticated',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');
  end loop;
-end $;
+end $checks$;
 insert into wavia_private.registration values
  ('00000000-0000-0000-0000-000000000001',current_date-interval '30 years',true),
  ('00000000-0000-0000-0000-000000000002',current_date-interval '31 years',true),
