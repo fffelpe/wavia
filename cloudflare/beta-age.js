@@ -128,15 +128,33 @@ export async function saveFeedback(request,env,hash) {
   return saved?reply('saved'):deny();
 }
 
+function sessionToken(request){
+  return (request.headers.get('cookie')||'').split(/;\s*/).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1);
+}
+
 export async function handleAge(request,env) {
   const url=new URL(request.url), action=url.pathname.slice('/beta/age/'.length);
-  if(env.WAVIA_ENV!=='beta'||env.WAVIA_BETA_AGE_ENABLED!=='true'||url.origin!==host||env.WAVIA_BETA_ORIGIN!==host)
+  if(env.WAVIA_ENV!=='beta'||(action!=='logout'&&env.WAVIA_BETA_AGE_ENABLED!=='true')||url.origin!==host||env.WAVIA_BETA_ORIGIN!==host)
     return reply('not_found',404);
   // The redirect is untrusted. It never writes a verdict or echoes a session ID.
   if(action==='return' && request.method==='GET')
     return new Response(null,{status:303,headers:{...headers,location:host+'/'}});
   if(!['claim','start','status','logout','feedback'].includes(action))return reply('not_found',404);
   if(request.method!=='POST'||request.headers.get('origin')!==host||url.search||(action!=='feedback'&&request.body!==null))return deny();
+  // Logout must remain possible during provider maintenance and beta shutdown.
+  if(action==='logout'){
+    const clear=setCookie('',0);
+    const token=sessionToken(request);
+    if(secretPattern.test(token)){
+      try {
+        if(!env.TURSO_AUTH_TOKEN||!env.TURSO_DATABASE_URL)throw Error('Database unavailable');
+        await query(env,'UPDATE beta_access SET session_hash=NULL,yoti_id=NULL,attempt=NULL WHERE session_hash=? RETURNING member_id',await sha256(token));
+      }catch{
+        return reply('logout_unconfirmed',503,{},clear);
+      }
+    }
+    return reply('invite',200,{},clear);
+  }
   if(!env.YOTI_API_KEY||!idPattern.test(env.YOTI_SDK_ID)||!env.TURSO_AUTH_TOKEN||!env.TURSO_DATABASE_URL)return unavailable();
   try {
     if(action==='claim'){
@@ -148,14 +166,10 @@ export async function handleAge(request,env) {
         RETURNING member_id`,await sha256(token),await sha256(code));
       return seat?reply('required',200,{},setCookie(token,604800)):deny();
     }
-    const token=(request.headers.get('cookie')||'').split(/;\s*/).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1);
+    const token=sessionToken(request);
     if(!secretPattern.test(token))return reply('invite',401);
     const hash=await sha256(token);
     if(action==='feedback')return await saveFeedback(request,env,hash);
-    if(action==='logout'){
-      await query(env,'UPDATE beta_access SET session_hash=NULL,yoti_id=NULL,attempt=NULL WHERE session_hash=? RETURNING member_id',hash);
-      return reply('invite',200,{},setCookie('',0));
-    }
     return await (action==='start'?start(env,hash):check(env,hash));
   } catch { return unavailable(); }
 }

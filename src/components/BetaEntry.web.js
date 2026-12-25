@@ -3,6 +3,8 @@ import WaviaBeta from './WaviaBeta';
 
 const beta='https://teste.joinwavia.social';
 const messages={
+  logout_unconfirmed:'O cookie foi removido deste navegador. Não foi possível confirmar o encerramento no servidor. Avise a equipe do beta.',
+  logout_retry:'A conexão falhou. Tente sair novamente para encerrar a sessão.',
   checking:'Consultando o acesso…',
   invite:'Digite o código individual que você recebeu após a aprovação. Ele só funciona uma vez neste navegador.',
   required:'A Yoti vai conferir seu documento e sua selfie em uma página própria. O WAVIA não recebe esses arquivos nem sua data de nascimento. A confirmação vale até o fim do convite.',
@@ -19,7 +21,11 @@ export default function BetaEntry(){
   const [busy,setBusy]=useState(false);
   const active=useRef(null);
   const run=useCallback(async (action,invite)=>{
-    if(origin!==beta||active.current)return;
+    if(origin!==beta)return;
+    if(active.current){
+      if(action!=='logout')return;
+      active.current.abort();
+    }
     const task=new AbortController();
     active.current=task;
     const timer=setTimeout(()=>task.abort(),24000);
@@ -29,6 +35,11 @@ export default function BetaEntry(){
         redirect:'error',signal:task.signal,headers:invite?{Authorization:'Bearer '+invite}:{}});
       const data=await res.json();
       if(active.current!==task)return;
+      if(action==='logout'){
+        setStatus(res.ok&&data.status==='invite'?'invite':
+          res.status===503&&data.status==='logout_unconfirmed'?'logout_unconfirmed':'logout_retry');
+        return;
+      }
       if(action==='start'&&res.ok&&data.status==='pending'&&data.url){
         const target=new URL(data.url);
         if(target.origin!=='https://age.yoti.com'||target.username||target.password||target.pathname!=='/')throw Error();
@@ -38,7 +49,7 @@ export default function BetaEntry(){
       if(action==='status'&&res.ok&&data.status==='verified')setStatus('verified');
       else if(action==='claim'&&res.status===403)setStatus('invite_error');
       else setStatus(Object.hasOwn(messages,data.status)?data.status:'unavailable');
-    }catch{if(active.current===task)setStatus('unavailable')}
+    }catch{if(active.current===task)setStatus(action==='logout'?'logout_retry':'unavailable')}
     finally{
       clearTimeout(timer);
       if(active.current===task){active.current=null;setBusy(false)}
@@ -57,6 +68,11 @@ export default function BetaEntry(){
     document.addEventListener('visibilitychange',check);
     return ()=>{clearInterval(timer);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check)};
   },[status,run]);
+  function logout(){
+    if(window.confirm('Encerrar o acesso? Para voltar, você precisará de outro convite.')){
+      setStatus('checking');void run('logout');
+    }
+  }
   if(origin && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))return <WaviaBeta/>;
   if(status==='verified'&&origin===beta)return <WaviaBeta verified onFeedback={async (rating,comment)=>{
     const res=await fetch('/beta/age/feedback',{method:'POST',credentials:'same-origin',cache:'no-store',
@@ -65,11 +81,7 @@ export default function BetaEntry(){
     const data=await res.json();
     if(res.status===401||res.status===403){setStatus('blocked');throw Error('Acesso encerrado');}
     if(!res.ok||data.status!=='saved')throw Error('Avaliação não salva');
-  }} onLogout={()=>{
-    if(!busy&&window.confirm('Encerrar o acesso? Para voltar, você precisará de outro convite.')){
-      setStatus('checking');void run('logout');
-    }
-  }}/>;
+  }} onLogout={logout}/>;
   const view=origin===beta?status:'unavailable';
   const entering=view==='invite'||view==='invite_error';
   return <main style={{background:'#160f29',color:'white',padding:'10vh 7vw',minHeight:'100vh',fontFamily:'system-ui',boxSizing:'border-box'}}>
@@ -84,7 +96,9 @@ export default function BetaEntry(){
       </form>:view==='required'?<>
         <p>Ao continuar, você será direcionado à Yoti. Confira as condições de uso e de privacidade antes de enviar seus dados.</p>
         <button style={button} disabled={busy} onClick={()=>run('start')}>Verificar idade na Yoti</button>
-      </>:view!=='checking'&&origin===beta&&<button disabled={busy} style={button} onClick={()=>run('status')}>Consultar acesso</button>}
+      </>:view==='logout_retry'?<button disabled={busy} onClick={()=>run('logout')}>Tentar sair novamente</button>:view!=='checking'&&origin===beta&&<button disabled={busy} style={button} onClick={()=>run('status')}>Consultar acesso</button>}
+      {origin===beta&&['required','pending','wait','blocked','unavailable'].includes(view)&&
+        <button style={{...button,marginLeft:8}} onClick={logout}>Sair</button>}
     </section>
   </main>;
 }

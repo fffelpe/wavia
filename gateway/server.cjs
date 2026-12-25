@@ -25,14 +25,14 @@ async function member(req) {
  const bearer = req.headers.authorization;
  if (!bearer?.startsWith('Bearer ')) return;
  const response = await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/auth/v1/user',{
-  headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},signal:AbortSignal.timeout(6000)
+  headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},redirect:'error',signal:AbortSignal.timeout(6000)
  });
  if(response.ok) return (await response.json()).id;
 }
 async function accountAccess(req){
  const r=await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/rest/v1/rpc/wavia_access_status',{
   method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},
-  body:'{}',signal:AbortSignal.timeout(6000)
+  body:'{}',redirect:'error',signal:AbortSignal.timeout(6000)
  });
  if(!r.ok)throw Error('access status unavailable');
  const data=await r.json();
@@ -100,7 +100,8 @@ async function handle(req,res) {
   return reply(200,{target,state,ticket});
  }
  const state=get('state'),s=sessions.get(state);
- if (!s || s.expires<Date.now()) return reply(410);
+ const current=()=>s && sessions.get(state)===s && s.expires>Date.now();
+ if (!current()) return reply(410);
  if (url.pathname==='/apple' && s.provider==='apple' && req.method==='GET') {
   res.setHeader('Content-Type','text/html; charset=utf-8');
   const token=env.APPLE_DEVELOPER_TOKEN;
@@ -121,6 +122,7 @@ async function handle(req,res) {
    if(req.method!=='POST'||req.headers.origin!==origin)return reply(403);
    let token='';
    for await(const chunk of req){token+=chunk;if(token.length>8192)return reply(413)}
+   if(!current())return reply(410);
    if(!token||s.used)return reply(400);
    s.used=true;s.token=token;
    return reply(200);
@@ -130,8 +132,11 @@ async function handle(req,res) {
   res.writeHead(302,{Location:'wavia://stream-done?state='+state});return res.end();
  }
  if(url.pathname==='/collect' && req.method==='POST'){
-  if(!s.used||req.headers['x-ticket']!==s.ticket||await member(req)!==s.user||sessions.get(state)!==s)return reply(403);
+  if(!s.used||req.headers['x-ticket']!==s.ticket||await member(req)!==s.user)return reply(403);
+  if(!current())return reply(410);
   if(!isVerified(await accountAccess(req)))return reply(403,{code:'age_verification_required'});
+  // Consume once after the last asynchronous check, even for concurrent requests.
+  if(!current())return reply(410);
   sessions.delete(state);
   if(!s.token&&!s.code)return reply(403);
   const token=s.token||await exchange(s,s.code);
@@ -140,6 +145,7 @@ async function handle(req,res) {
  return reply(404);
 }
 if(require.main===module){
+ if(env.SUPABASE_URL && (!env.SUPABASE_URL.startsWith('https://') || new URL(env.SUPABASE_URL).origin!==env.SUPABASE_URL))throw Error('Use an HTTPS Supabase origin without path or credentials');
  if(env.STAGE==='staging'&&(!env.SUPABASE_URL||new URL(env.SUPABASE_URL).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use a separate Supabase project for staging');
  if(!origin || new URL(origin).origin!==origin || !origin.startsWith('https://') || !env.SUPABASE_PUBLISHABLE_KEY) throw Error('Configure HTTPS origin and Supabase key');
  http.createServer((req,res)=>handle(req,res).catch(()=>{res.statusCode=502;res.end('{}')})).listen(Number(env.PORT||8787),'127.0.0.1');

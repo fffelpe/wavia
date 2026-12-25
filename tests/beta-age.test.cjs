@@ -104,6 +104,31 @@ test('revoked, expired or disabled seats and logout stop access',async t=>{
  assert.equal(db.prepare('SELECT session_hash FROM beta_access').get().session_hash,null);
 });
 
+test('logout revokes the session even with age verification disabled or unconfigured',async t=>{
+ const {run,status,db}=await fixture(t);
+ await status('claim');await status('start');
+ assert.equal(await status('status'),'verified');
+ const res=await run('logout',{WAVIA_BETA_AGE_ENABLED:'false',YOTI_API_KEY:'',YOTI_SDK_ID:''});
+ assert.equal(res.status,200);
+ assert.match(res.headers.get('set-cookie'),/Max-Age=0/);
+ assert.equal(db.prepare('SELECT session_hash FROM beta_access').get().session_hash,null);
+ assert.equal(await status('status'),'invite');
+});
+
+test('logout clears the browser cookie and reports an unconfirmed database revocation',async t=>{
+ const {run,status,db}=await fixture(t);
+ await status('claim');
+ const denied=await run('logout',{}, {headers:{origin:'https://other.example'}});
+ assert.equal(denied.status,403);
+ assert.equal(denied.headers.get('set-cookie'),null);
+ const res=await run('logout',{TURSO_AUTH_TOKEN:''});
+ assert.equal(res.status,503);
+ assert.equal((await res.json()).status,'logout_unconfirmed');
+ assert.match(res.headers.get('set-cookie'),/Max-Age=0/);
+ assert.ok(db.prepare('SELECT session_hash FROM beta_access').get().session_hash);
+ assert.equal(await status('status'),'invite');
+});
+
 test('feedback requires an active verified member and persists one editable evaluation',async t=>{
  const {run,status,db}=await fixture(t);
  const submit=(payload,options={})=>run('feedback',{}, {body:JSON.stringify(payload),...options});
