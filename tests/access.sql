@@ -25,6 +25,33 @@ create policy read_own_conversations on public.wavia_messages for select to auth
 \ir ../supabase/migrations/20261221212811_wavia_access_and_entitlements.sql
 \ir ../supabase/migrations/20261221220807_wavia_private_region_matching.sql
 \ir ../supabase/migrations/20261221222007_wavia_explainable_recommendations.sql
+-- The remaining private base tables only need a placeholder for this migration.
+create table wavia_private.mb_gate(id int);
+create table wavia_private.favorites(id int);
+create table wavia_private.votes(id int);
+create table wavia_private.reports(id int);
+create table wavia_private.events(id int);
+grant select on wavia_private.members to anon,authenticated;
+grant update on wavia_private.registration to public;
+\ir ../supabase/migrations/20261223183000_private_table_rls.sql
+do $checks$
+declare t regclass;
+begin
+ foreach t in array array['wavia_private.mb_gate'::regclass,
+                          'wavia_private.members'::regclass,
+                          'wavia_private.modes'::regclass,
+                          'wavia_private.favorites'::regclass,
+                          'wavia_private.votes'::regclass,
+                          'wavia_private.blocks'::regclass,
+                          'wavia_private.pairs'::regclass,
+                          'wavia_private.reports'::regclass,
+                          'wavia_private.registration'::regclass,
+                          'wavia_private.events'::regclass] loop
+   assert (select relrowsecurity from pg_class where oid=t);
+   assert not has_table_privilege('anon',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');
+   assert not has_table_privilege('authenticated',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');
+ end loop;
+end $checks$;
 insert into wavia_private.registration values
  ('00000000-0000-0000-0000-000000000001',current_date-interval '30 years',true),
  ('00000000-0000-0000-0000-000000000002',current_date-interval '31 years',true),
