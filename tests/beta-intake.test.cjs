@@ -57,12 +57,23 @@ test('signup is closed by default and does not expose social routes',async t => 
   assert.equal((await x.send({path:'/health',method:'GET'})).status, 200);
   assert.deepEqual(x.calls, []);
 });
+test('signup availability reads no personal data and defaults to closed',async t => {
+  const x=await setup(t);
+  for (const [env,open] of [[{},true],[{WAVIA_BETA_SIGNUP_ENABLED:'false'},false],[{WAVIA_ENV:'production'},false],[{WAVIA_EMAIL_AES_KEY:''},false]]) {
+    const res=await x.send({method:'GET'},env);
+    assert.equal(res.status,200);
+    assert.deepEqual(await res.json(),{open});
+    assert.match(res.headers.get('cache-control'),/no-store/);
+  }
+  assert.equal((await x.send({path:'/beta/apply?extra=1'})).status,403);
+  assert.deepEqual(x.calls,[]);
+});
 test('origin, method, consent and request-size gates reject before provider calls',async t => {
   const x = await setup(t);
   for (const [options,status] of [
     [{base:'https://joinwavia.social'},403],
     [{headers:{origin:'https://joinwavia.social'}},403],
-    [{method:'GET'},405],
+    [{method:'PUT'},405],
     [{input:{...data,privacyConsent:false}},400],
     [{headers:{'content-type':'application/jsonp'}},415],
     [{input:{...data,extra:'é'.repeat(2500)}},413]
@@ -106,4 +117,37 @@ test('queue cap leaves no applicant or orphaned contact',async t => {
   assert.equal((await x.send()).status,202);
   assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicants').get().n,200);
   assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicant_contacts').get().n,200);
+});
+
+test('page hides contact fields until the API opens and accepts only a verified 202',async t=>{
+ const {default:page}=await import('../beta-site/worker.js');
+ const {runInNewContext}=require('node:vm');
+ const res=await page.fetch(new Request(origin+'/'));
+ const html=await res.text();
+ assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ assert.ok(html.includes('<form id="signup" hidden'));
+ const js=html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1];
+ const x=await setup(t);
+ for(const open of [false,true]){
+  const elements={};
+  const element=id=>elements[id]??={hidden:id==='signup',validity:{valid:true},addEventListener(k,fn){this[k]=fn},reset(){this.done=true}};
+  const document={getElementById:element,createElement:()=>({}),head:{appendChild:s=>s.onload()}};
+  const turnstile={render(id,config){assert.equal(config.action,'beta_signup');config.callback('test-response');return 0},reset(){}};
+  const fetch=async(path,opts)=>{
+   assert.equal(path,'/beta/apply');
+   assert.equal(opts.credentials,'omit');
+   return x.send({method:opts.method||'GET',input:opts.body?JSON.parse(opts.body):undefined},{WAVIA_BETA_SIGNUP_ENABLED:String(open)});
+  };
+  await runInNewContext(js,{document,turnstile,AbortSignal,fetch});
+  assert.equal(elements.signup.hidden,!open);
+  assert.equal(x.calls.length,0);
+  if(!open)continue;
+  assert.equal(elements.send.disabled,true);
+  elements.email.value='fixture@example.invalid';elements.consent.checked=true;
+  await elements.signup.submit({preventDefault(){}});
+  assert.equal(elements.title.textContent,'Pedido recebido');
+  assert.equal(elements.signup.hidden,true);
+  assert.equal(elements.signup.done,true);
+  assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicant_contacts').get().n,1);
+ }
 });

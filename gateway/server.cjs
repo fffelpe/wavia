@@ -10,7 +10,9 @@ const {validAccess,isVerified,radiusAllowed}=require('../src/streaming/access.js
 const env = process.env;
 const origin = env.STREAM_ORIGIN;
 const callback = origin + '/callback';
+const {lastfmLibrary}=require('./lastfm.cjs');
 const providers = {
+ lastfm:['https://www.last.fm/api/auth/'],
  youtube:['https://accounts.google.com/o/oauth2/v2/auth','https://oauth2.googleapis.com/token','https://www.googleapis.com/auth/youtube.readonly'],
  spotify:['https://accounts.spotify.com/authorize','https://accounts.spotify.com/api/token','user-library-read'],
  deezer:['https://connect.deezer.com/oauth/auth.php','https://connect.deezer.com/oauth/access_token.php','basic_access'],
@@ -120,7 +122,8 @@ async function handle(req,res) {
   sessions.set(state,{provider,user,client,secret,ticket,verifier,expires:Date.now()+300000});
   const [authorize,,scope]=providers[provider];
   let target=origin+'/apple?state='+state;
-  if(provider==='deezer') target=authorize+'?'+new URLSearchParams({app_id:client,redirect_uri:callback,state,perms:scope});
+  if(provider==='lastfm') target=authorize+'?'+new URLSearchParams({api_key:client,cb:callback+'?state='+state});
+  else if(provider==='deezer') target=authorize+'?'+new URLSearchParams({app_id:client,redirect_uri:callback,state,perms:scope});
   else if(provider!=='apple') target=authorize+'?'+new URLSearchParams({client_id:client,redirect_uri:callback,state,scope,response_type:'code',
    code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   return reply(200,{target,state,ticket});
@@ -154,7 +157,7 @@ async function handle(req,res) {
    return reply(200);
   }
   if(req.method!=='GET')return reply(405);
-  s.used=true;s.code=get('code');
+  s.used=true;s.code=get(s.provider==='lastfm'?'token':'code');
   res.writeHead(302,{Location:'wavia://stream-done?state='+state});return res.end();
  }
  if(url.pathname==='/collect' && req.method==='POST'){
@@ -165,6 +168,7 @@ async function handle(req,res) {
   if(!current())return reply(410);
   sessions.delete(state);
   if(!s.token&&!s.code)return reply(403);
+  if(s.provider==='lastfm')return reply(200,await lastfmLibrary(s));
   const token=s.token||await exchange(s,s.code);
   return reply(200,await readLibrary(s.provider,token,env.APPLE_DEVELOPER_TOKEN));
  }
