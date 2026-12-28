@@ -155,3 +155,67 @@ test('MusicBrainz function scopes searches and cache by artist, preserving manua
  assert.match(queries[0],/recording:"X" AND .*artistname:"A"/);
  assert.equal(queries[2],'recording:"XX"');
 });
+
+const {lastfmLibrary}=require('../gateway/lastfm.cjs');
+const {suggestedStyles,sessionTaste}=require('../src/streaming/session-taste');
+test('Last.fm reads only the authorized top tracks, no counts or session keys in the app',async()=>{
+ const result=await lastfmLibrary({client:'client',secret:'private',code:'authorizedToken'},async(url,opts)=>{
+  assert.equal(opts.redirect,'error');
+  if(opts.method==='POST'){
+   assert.equal(opts.body.get('method'),'auth.getSession');
+   assert.equal(opts.body.get('token'),'authorizedToken');
+   assert.match(opts.body.get('api_sig'),/^[a-f0-9]{32}$/);
+   return ok({session:{name:'fixture-user',key:'never-share'}});
+  }
+  assert.equal(url.origin,'https://ws.audioscrobbler.com');
+  assert.equal(url.searchParams.get('method'),'user.getTopTracks');
+  assert.equal(url.searchParams.get('user'),'fixture-user');
+  assert.equal(url.searchParams.get('period'),'3month');
+  assert.doesNotMatch(url.href,/never-share|authorizedToken|private/);
+  return ok({toptracks:{track:[{artist:{name:'Band'},name:'Song',playcount:21},null,{artist:{name:'Band'},name:'Song'}]}});
+ });
+ assert.deepEqual(result.tracks,[{id:'1',artist:'Band',title:'Song'}]);
+ await assert.rejects(lastfmLibrary({client:'a',secret:'b',code:'bad'}));
+});
+test('only confirmed catalog matches from eligible sources suggest styles',()=>{
+ const hit={state:'matched',provider:'lastfm',mbid:'r1',genres:['deep house','deep house']};
+ assert.deepEqual(suggestedStyles([hit,hit,{...hit,provider:'apple',mbid:'r2',genres:['jazz','soul']},
+  {...hit,provider:'spotify',mbid:'r3',genres:['rock']},{...hit,provider:'youtube',mbid:'r4',genres:['rock']},
+  {...hit,state:'failed',mbid:'r5',genres:['pop']}]),['deep house','jazz','soul']);
+});
+test('confirmed styles change the event order only for this session',()=>{
+ const {eventList}=require('../src/streaming/mobile');
+ const me={profile:{genres:['mpb']},favorites:[]};
+ const local=sessionTaste(me,{lastfm:['Deep house'],manual:['deep house']});
+ assert.deepEqual(local.profile.genres,['mpb','deep house']);
+ const shows=['jazz','deep house'].map((genre,i)=>({title:genre,genres:[genre],artists:[],city:'São Paulo',venue:'Sala',source_url:'https://example.org/',starts_at:'2027-01-0'+(i+1)+'T22:00:00Z'}));
+ const first=u=>eventList(shows,'','',u.favorites,u.profile.genres)[0].title;
+ assert.equal(first(local),'deep house');
+ assert.equal(first(sessionTaste(me,{})),'jazz');
+ assert.deepEqual(me.profile.genres,['mpb']);
+});
+test('Last.fm callback cannot be claimed twice or with a fake user parameter',async t=>{
+ const {handle}=require('../gateway/server.cjs');
+ process.env.LASTFM_CLIENT_ID='app';process.env.LASTFM_CLIENT_SECRET='only-on-server';
+ t.after(()=>{delete process.env.LASTFM_CLIENT_ID;delete process.env.LASTFM_CLIENT_SECRET});
+ t.mock.method(globalThis,'fetch',async (url,opts)=>{
+  if(String(url).includes('/auth/v1/user'))return ok({id:'user'});
+  if(String(url).includes('wavia_access_status'))return ok({age_status:'verified',plan:'free',radar_enabled:false});
+  if(opts.method==='POST')return ok({session:{name:'actual',key:'test'}});
+  assert.equal(url.searchParams.get('user'),'actual');
+  return ok({toptracks:{track:[]}});
+ });
+ async function call(url,method='POST',ticket){
+  const res={setHeader(){},writeHead(s){this.statusCode=s},end(body){if(body)this.body=JSON.parse(body)}};
+  await handle({url,method,headers:{authorization:'Bearer user','x-ticket':ticket}},res);return res;
+ }
+ const {state,ticket,target}=(await call('/start?provider=lastfm')).body;
+ assert.equal(new URL(target).hostname,'www.last.fm');
+ assert.ok(new URL(target).searchParams.get('cb').endsWith('/callback?state='+state));
+ assert.doesNotMatch(target,/only-on-server/);
+ const cb='/callback?state='+state+'&token=authorized123&user=fake';
+ assert.equal((await call(cb,'GET')).statusCode,302);
+ assert.notEqual((await call(cb,'GET')).statusCode,302);
+ assert.equal((await call('/collect?state='+state,'POST',ticket)).statusCode,200);
+ assert.equal((await call('/collect?state='+state,'POST',ticket)).statusCode,410);
+});

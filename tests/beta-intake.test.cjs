@@ -57,12 +57,23 @@ test('signup is closed by default and does not expose social routes',async t => 
   assert.equal((await x.send({path:'/health',method:'GET'})).status, 200);
   assert.deepEqual(x.calls, []);
 });
+test('signup availability reads no personal data and defaults to closed',async t => {
+  const x=await setup(t);
+  for (const [env,open] of [[{},true],[{WAVIA_BETA_SIGNUP_ENABLED:'false'},false],[{WAVIA_ENV:'production'},false],[{WAVIA_EMAIL_AES_KEY:''},false]]) {
+    const res=await x.send({method:'GET'},env);
+    assert.equal(res.status,200);
+    assert.deepEqual(await res.json(),{open});
+    assert.match(res.headers.get('cache-control'),/no-store/);
+  }
+  assert.equal((await x.send({path:'/beta/apply?extra=1'})).status,403);
+  assert.deepEqual(x.calls,[]);
+});
 test('origin, method, consent and request-size gates reject before provider calls',async t => {
   const x = await setup(t);
   for (const [options,status] of [
     [{base:'https://joinwavia.social'},403],
     [{headers:{origin:'https://joinwavia.social'}},403],
-    [{method:'GET'},405],
+    [{method:'PUT'},405],
     [{input:{...data,privacyConsent:false}},400],
     [{headers:{'content-type':'application/jsonp'}},415],
     [{input:{...data,extra:'é'.repeat(2500)}},413]

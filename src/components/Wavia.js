@@ -8,6 +8,7 @@ import {agendas} from '../streaming/agendas';
 import {layout,eventList,mapsLink,palette} from '../streaming/mobile';
 import {Image as CachedImage} from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
+import {suggestedStyles,sessionTaste} from '../streaming/session-taste';
 import {identify} from '../streaming/import';
 import 'react-native-url-polyfill/auto';
 import {createElement as h, useEffect, useState, useRef, useCallback} from 'react';
@@ -134,12 +135,20 @@ function createLock(){
  let busy=false;
  return {enter(){if(busy)return false;busy=true;return true},leave(){busy=false}};
 }
+const services={lastfm:'Last.fm',spotify:'Spotify',apple:'Apple Music',youtube:'YouTube · Curtidas de música',deezer:'Deezer'};
+const ownStyles=['Deep house','Soulful house','Techno','Hip-hop','Rock','Pop','MPB','Samba','Jazz','Funk','Sertanejo','R&B'];
 function useLibraryImport(user){
+ const [choices,setChoices]=useState({});
+ const toggle=(source,style)=>setChoices(old=>{
+  const rows=old[source]||[];
+  return {...old,[source]:rows.includes(style)?rows.filter(x=>x!==style):[...rows,style]};
+ });
+ const drop=source=>setChoices(old=>Object.fromEntries(Object.entries(old).filter(([k])=>k!==source)));
  const [tracks,setTracks]=useState([]),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const [active]=useState(requestSlot);
  useEffect(()=>()=>active.cancel(),[active]);
  function clear(){
-  active.cancel();setBusy(false);setTracks([]);setStatus('');
+  active.cancel();setBusy(false);setTracks([]);setStatus('');setChoices({});
  }
  async function token(){
   const {data:{session}}=await db.auth.getSession();
@@ -192,28 +201,51 @@ function useLibraryImport(user){
    setStatus('Lendo sua biblioteca…');
    const data=await post('/collect?state='+start.state,{'X-Ticket':start.ticket});
    if(signal.aborted)return;
-   await checkRows(data.tracks.slice(0,200).map(t=>({...t,provider})),signal);
+   const rows=data.tracks.slice(0,200).map(t=>({...t,provider}));
+   drop(provider);
+   if(provider==='spotify'||provider==='youtube'){
+    setTracks(rows.map(t=>({...t,state:'display'})));
+    setStatus(rows.length?services[provider]+' · '+rows.length+' itens para consulta. Escolha seus estilos no WAVIA.':'Nenhuma música disponível.');
+   }else await checkRows(rows,signal);
   }catch{if(!signal.aborted)setStatus('Não foi possível concluir. Verifique a autorização e tente novamente.')}
   finally{if(!signal.aborted)setBusy(false)}
  }
- return {tracks,status,busy,connect,clear};
+ function disconnect(source){
+  if(tracks[0]?.provider===source){
+   active.cancel();setTracks([]);setBusy(false);setStatus('Leitura removida desta sessão.');
+  }
+  drop(source);
+ }
+ return {tracks,status,busy,connect,clear,choices,toggle,disconnect};
 }
 function Streams({me,update,library={}}){
- const {tracks=[],status,busy,connect,clear}=library;
+ const {tracks=[],status,busy,connect,clear,choices={},toggle,disconnect}=library;
+ const source=tracks[0]?.provider;
+ const suggested=busy?[]:suggestedStyles(tracks);
+ const activeSources=Object.keys(choices).filter(k=>k!=='manual'&&choices[k].length);
  const [visible,limit]=useState(10);
  const [filter,Filter]=useState('');
  const filtered=tracks.filter(t=>[t.title,t.artist,t.album,...(t.genres||[])].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
  function reset(){limit(10);Filter('')}
  return box({gap:10},label('Conectar música'),
- txt('Lemos até 200 itens. No YouTube, apenas vídeos curtidos da categoria Música. Ao conectar, consultamos títulos e artistas no MusicBrainz. Você pode mudar de aba durante a busca. Só os favoritos que escolher entram no perfil.',14,muted),
- ...Object.entries({youtube:'YouTube · Curtidas',spotify:'Spotify',apple:'Apple Music',deezer:'Deezer'}).map(([id,name])=>btn(name,()=>{reset();connect(id)},false,busy)),
+ txt('Escolha uma biblioteca por vez. Last.fm usa as 50 faixas mais ouvidas em três meses. Apple Music e Deezer leem até 200 faixas. Enviamos títulos e artistas desses serviços ao MusicBrainz para identificar gravações.',14,muted),
+ txt('Spotify e YouTube são apenas para consulta. As curtidas do YouTube são da categoria Música e não representam todo o histórico do YouTube Music.',14,muted),
+ ...Object.entries(services).map(([id,name])=>btn(name,()=>{reset();connect(id)},false,busy)),
+ label('Seu som nesta sessão'),
+ txt('Toque nos estilos que devem orientar os eventos da Comunidade e do Radar. As escolhas ficam neste aparelho até limpar a sessão ou sair.',14,muted),
+ box(row,...ownStyles.map(g=>btn(g,()=>toggle('manual',g),choices.manual?.includes(g)))),
+ suggested.length>0&&label('Sugestões de '+services[source]+' via MusicBrainz'),
+ suggested.length>0&&box(row,...suggested.map(g=>btn(g,()=>toggle(source,g),choices[source]?.includes(g)))),
+ ...activeSources.map(k=>box(pad,txt(services[k]+' · '+choices[k].join(' · '),14,gold),btn('Remover preferências de '+services[k],()=>disconnect(k),false,busy))),
+ !!source&&!busy&&!activeSources.includes(source)&&btn('Remover leitura de '+services[source],()=>disconnect(source)),
  !!status&&txt(status,14,gold),
  !busy&&tracks.some(t=>t.state==='failed')&&btn('Repetir consultas pendentes',()=>connect()),
- (busy||tracks.length>0)&&btn('Limpar sessão',()=>{reset();clear()}),
+ (busy||tracks.length>0||Object.values(choices).some(v=>v.length))&&btn('Limpar sessão',()=>{reset();clear()}),
  tracks.length>0&&field('Filtrar por faixa, artista, álbum ou gênero',filter,v=>{Filter(v);limit(10)}),
  ...filtered.slice(0,visible).map(t=>h(View,{key:t.provider+t.id,style:pad},txt(t.title,16,'white',true),txt([t.artist,t.album].filter(Boolean).join(' · '),14,muted),
  !!t.genres?.length&&txt(t.genres.join(' · '),14,muted),
- !t.mbid&&txt(t.state==='unmatched'?'Sem identificação segura':t.state==='failed'?'Consulta pendente':'Aguardando consulta',13,muted),
+ t.state==='display'&&btn('Abrir no '+(t.provider==='spotify'?'Spotify':'YouTube'),()=>Linking.openURL((t.provider==='spotify'?'https://open.spotify.com/track/':'https://www.youtube.com/watch?v=')+encodeURIComponent(t.id))),
+ !t.mbid&&t.state!=='display'&&txt(t.state==='unmatched'?'Sem identificação segura':t.state==='failed'?'Consulta pendente':'Aguardando consulta',13,muted),
  t.mbid&&!me.favorites.some(f=>f.mbid===t.mbid)&&btn('Favoritar no WAVIA',()=>update('favorite',{kind:'recording',mbid:t.mbid,on:true})))),
  filtered.length>visible&&btn('Mostrar mais 10 faixas',()=>limit(n=>n+10)));
 }
@@ -622,13 +654,14 @@ function Home({user,access,refreshAccess}){
  },[]);
  function open(p){A(p);T('chat')}
  const ready=!!me?.profile;
+ const eventMe=sessionTaste(me,library.choices);
  const nav={community:'Comunidade',...(me?.settings.radar?{radar:'Radar'}:{}),music:'Música',match:'Match',chat:'Chat',profile:'Perfil',plans:'Planos',privacy:'Privacidade'};
  return h(Page,{key:tab,genres:adaptive?(me?.profile?.genres||[]):[]},txt('WAVIA',22,gold,true),ready&&box(row,...Object.entries(nav).map(([k,v])=>btn(v,()=>{T(k);E('');N('');A(null);V(x=>x+1)},tab===k))),
  watch&&!!newPair&&tab!=='chat'&&tab!=='match'&&btn('Novo Match em '+modes[newPair.mode],()=>{notify(null);open(newPair)},true),
  !!err&&txt(err,16,gold,true),!!notice&&txt(notice,15,muted),
  !me?box({},btn('Recarregar perfil',()=>update()),btn('Sair',logout)):
  !ready?box({gap:12},h(Profile,{me,update}),btn('Sair',logout)):
- tab==='radar'&&me.settings.radar?h(Radar,{key:isPremium(access)?'premium':'free',me,access}):tab==='community'?h(Community,{me}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
+ tab==='radar'&&me.settings.radar?h(Radar,{key:isPremium(access)?'premium':'free',me:eventMe,access}):tab==='community'?h(Community,{me:eventMe}):tab==='profile'?h(Profile,{me,update}):tab==='music'?h(Music,{me,update,library}):
  tab==='plans'?h(PlanScreen,{access,refresh:refreshAccess}):tab==='privacy'?box({gap:14},btn(adaptive?'Usar cores padrão':'Adaptar cores aos meus gêneros nesta sessão',()=>adapt(!adaptive)),h(Privacy,{me,update})):tab==='chat'?h(Chat,{key:pair?.id||'inbox',pair,user,open,update}):
  box({gap:14},box(row,...Object.entries(modes).map(([k,v])=>btn(v,()=>H(k),ch===k))),h(Mode,{key:ch+':'+(isPremium(access)?'premium':'free'),me,ch,open,update,refresh,access})));
 }

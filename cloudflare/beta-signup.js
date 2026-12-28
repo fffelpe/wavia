@@ -32,12 +32,18 @@ export async function turso(env, requests) {
   return data;
 }
 export async function handleBetaApplication(request, env) {
-  if (env.WAVIA_ENV !== 'beta' || env.WAVIA_BETA_SIGNUP_ENABLED !== 'true') return response({ error: 'not_found' }, 404);
+  const url = new URL(request.url);
+  if (url.origin !== 'https://teste.joinwavia.social' || env.WAVIA_BETA_ORIGIN !== url.origin || url.search) {
+    return response({ error: 'forbidden' }, 403);
+  }
+  const required = ['TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN', 'WAVIA_EMAIL_PEPPER', 'WAVIA_EMAIL_AES_KEY', 'TURNSTILE_SECRET_KEY'];
+  const enabled = env.WAVIA_ENV === 'beta' && env.WAVIA_BETA_SIGNUP_ENABLED === 'true';
+  const configured = required.every(k => !!env[k]);
+  if (request.method === 'GET') return response({ open: enabled && configured });
+  if (!enabled) return response({ error: 'not_found' }, 404);
   if (request.method !== 'POST') return response({ error: 'method_not_allowed' }, 405);
-  const required = ['WAVIA_ENV', 'TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN', 'WAVIA_EMAIL_PEPPER', 'WAVIA_EMAIL_AES_KEY', 'TURNSTILE_SECRET_KEY', 'WAVIA_BETA_ORIGIN'];
-  if (required.some(k => !env[k]) || env.WAVIA_ENV !== 'beta') return response({ error: 'unavailable' }, 503);
-  if (env.WAVIA_BETA_ORIGIN !== 'https://teste.joinwavia.social') return response({ error: 'unavailable' }, 503);
-  if (new URL(request.url).origin !== env.WAVIA_BETA_ORIGIN || request.headers.get('origin') !== env.WAVIA_BETA_ORIGIN) return response({ error: 'forbidden' }, 403);
+  if (!configured) return response({ error: 'unavailable' }, 503);
+  if (request.headers.get('origin') !== url.origin) return response({ error: 'forbidden' }, 403);
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return response({ error: 'invalid_request' }, 415);
   if (Number(request.headers.get('content-length') || 0) > 4096) return response({ error: 'invalid_request' }, 413);
   let payload;
