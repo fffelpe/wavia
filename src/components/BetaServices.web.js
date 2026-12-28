@@ -10,9 +10,10 @@ async function call(body,signal){
 export default function BetaServices(){
  const [enabled,setEnabled]=useState([]),[msg,setMsg]=useState('Consultando serviços…');
  const [tracks,setTracks]=useState([]),[busy,setBusy]=useState(false);
- const active=useRef(null),apple=useRef(null);
+ const active=useRef(null);
+ const [apple,setApple]=useState(null);
  function clear(){
-  active.current?.abort();active.current=null;apple.current=null;
+  active.current?.abort();active.current=null;setApple(null);
   setTracks([]);setBusy(false);setMsg('');
  }
  useEffect(()=>{
@@ -33,8 +34,8 @@ export default function BetaServices(){
   setBusy(true);setTracks([]);setMsg('Aguardando autorização…');
   try{
    let start,code;
-   if(isApple&&apple.current){
-    start=apple.current;apple.current=null;
+   if(isApple&&apple){
+    start=apple;setApple(null);
     code=await start.music.authorize();
    }else{
     start=await call({op:'start',provider},c.signal);
@@ -45,10 +46,10 @@ export default function BetaServices(){
       script.onerror=reject;script.onload=resolve;document.head.appendChild(script);
      });
      const music=await window.MusicKit.configure({developerToken:start.developerToken,app:{name:'WAVIA',build:'1'}});
-     if(!c.signal.aborted){apple.current={state:start.state,music};setMsg('Toque novamente em Apple Music para autorizar.')}
+     if(!c.signal.aborted){setApple({state:start.state,music});setMsg('Toque novamente em Apple Music para autorizar.')}
      return;
     }
-    apple.current=null;
+    setApple(null);
     code=await new Promise((resolve,reject)=>{
      const channel=new BroadcastChannel('wavia-'+start.state);
      const done=v=>{channel.close();if(v)resolve(v);else reject(Error('Cancelado'))};
@@ -66,7 +67,7 @@ export default function BetaServices(){
   <p>Consulte uma biblioteca por vez e escolha seus estilos acima para ajustar os eventos. A lista é temporária. O YouTube mostra apenas curtidas da categoria Música.</p>
   {Object.keys(names).map(p=><button style={{...button,opacity:enabled.includes(p)?1:0.55}} disabled={busy||!enabled.includes(p)} key={p} onClick={()=>connect(p)}>{names[p]}{enabled.includes(p)?'':' · Em breve'}</button>)}
   <p role="status">{msg}</p>
-  {(busy||tracks.length>0||apple.current)&&<button style={button} onClick={clear}>{busy?'Cancelar':'Limpar leitura'}</button>}
+  {(busy||tracks.length>0||apple)&&<button style={button} onClick={clear}>{busy?'Cancelar':'Limpar leitura'}</button>}
   {tracks.map(t=>{
    const link=t.provider==='spotify'?'https://open.spotify.com/track/':t.provider==='youtube'?'https://www.youtube.com/watch?v=':null;
    return <p key={t.id}>{t.artist} · {t.title} {link&&<a style={{color:'#91e4ff'}} target="_blank" rel="noreferrer" href={link+encodeURIComponent(t.id)}>Abrir em {names[t.provider]}</a>}</p>
