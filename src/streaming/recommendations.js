@@ -35,8 +35,10 @@ function eventAffinity(event,prefs){
  const reasons=[...artists.map(a=>'Artista favorito: '+a),...genres.map(g=>'Gênero favorito: '+g),
   ...styles.map(s=>'Estilo relacionado: '+s),...legacy.map(r=>'Gosto em comum: '+r)].slice(0,6);
  // Exact artist always outranks genre-only (max 54); exact genre outranks family-only (max 19).
- const rank=artists.length?80+Math.min(10,artists.length*2)+Math.min(9,genres.length*3):
+ const base=artists.length?80+Math.min(10,artists.length*2)+Math.min(9,genres.length*3):
   genres.length?40+Math.min(14,genres.length*3):styles.length?15+Math.min(4,styles.length):legacy.length?5:0;
+ // Break ties with independent genre families, never with duplicates or untyped tags.
+ const rank=base+(artists.length||genres.length?Math.min(4,styles.length)/10:0);
  return {rank,reasons};
 }
 // A temporary, explicit reference. Never infer similarity from the venue or city.
@@ -50,7 +52,7 @@ function similarShows(rows,reference,sort='recommended'){
   if(!match.rank)continue;
   const reasons=match.reasons.map(r=>r.replace(/^Artista favorito:/,'Mesmo artista:').replace(/^Gênero favorito:/,'Mesmo gênero:'));
   // A profile match breaks ties within the same similarity score.
-  matches.push({...row,reasons,rank:match.rank*100+row.rank});
+  matches.push({...row,reasons,rank:match.rank*1000+(row.rank||0)});
  }
  return orderEvents(matches,sort);
 }

@@ -18,11 +18,14 @@ import * as Picker from 'expo-image-picker';
 import {manipulateAsync, SaveFormat} from 'expo-image-manipulator';
 import {createClient} from '@supabase/supabase-js';
 
-const url=process.env.EXPO_PUBLIC_SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co';
-const anon=process.env.EXPO_PUBLIC_SUPABASE_KEY||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieXNienNpa3lrYXFjYnpvY3N5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxODkwMTcsImV4cCI6MjExMjc2NTAxN30.BrOh55-szBGr0nGd-p4TQAHXaqav4Pm128dxb4XS-xY'; // public anon, RLS enforced
+const url=process.env.EXPO_PUBLIC_SUPABASE_URL;
+const anon=process.env.EXPO_PUBLIC_SUPABASE_KEY;
+function validOrigin(value){
+ try{return value.startsWith('https://')&&new URL(value).origin===value}catch{return false}
+}
 if(Boolean(process.env.EXPO_PUBLIC_SUPABASE_URL)!==Boolean(process.env.EXPO_PUBLIC_SUPABASE_KEY))throw Error('Configure URL e chave pública do Supabase juntas.');
 if(process.env.EXPO_PUBLIC_STAGE==='staging'&&(!process.env.EXPO_PUBLIC_SUPABASE_URL||new URL(url).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use um projeto Supabase separado nos testes.');
-const db=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+const db=validOrigin(url)&&anon?createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 const redirect='wavia://auth';
 const pink=['#c51b79','#8328d5','#245acb'];
 const muted='#d4c8ee', gold='#ffd165';
@@ -151,7 +154,7 @@ function useLibraryImport(user){
    lookup:async body=>{
     const access=await token();
     if(signal.aborted)throw Error('cancelled');
-    return fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal,
+    return fetch(url+'/functions/v1/musicbrainz',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal,
      headers:{apikey:anon,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(body)});
    },
    progress:(next,count,total)=>{
@@ -168,7 +171,7 @@ function useLibraryImport(user){
  async function connect(provider){
   if(busy)return;
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
-  if(!origin?.startsWith('https://'))return setStatus('Conexão ainda indisponível nesta versão.');
+  if(!validOrigin(origin))return setStatus('Conexão ainda indisponível nesta versão.');
   const {signal}=active.start();
   setBusy(true);
   try{
@@ -177,7 +180,7 @@ function useLibraryImport(user){
    async function post(path,extra={}){
     const access=await token();
     if(signal.aborted)throw Error('cancelled');
-    const res=await fetch(origin+path,{method:'POST',signal,headers:{Authorization:'Bearer '+access,...extra}});
+    const res=await fetch(origin+path,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal,headers:{Authorization:'Bearer '+access,...extra}});
     if(!res.ok)throw Error();
     return res.json();
    }
@@ -221,7 +224,7 @@ function Music({me,update,library}){
  B(true);I([]);M('Buscando…');
  try{
  const {data:{session}}=await db.auth.getSession();
- const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,q})});
+ const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,q})});
  if(!res.ok)throw Error();const data=await res.json();I(data.items);M(data.items.length?'':'Nada encontrado.');
  }catch{M('Busca indisponível. Tente novamente em instantes.')}finally{B(false)}
  }
@@ -231,7 +234,7 @@ function Music({me,update,library}){
  try{
  const {data:{session}}=await db.auth.getSession();
  if(!session)throw Error();
- const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',signal:AbortSignal.timeout(20000),headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,id:mbid})});
+ const res=await fetch(url+'/functions/v1/musicbrainz',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(20000),headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({kind,id:mbid})});
  if(!res.ok)throw Error();const data=await res.json();const item=data.items?.[0];
  if(item?.id!==mbid)throw Error();
  if(kind==='artist'){
@@ -410,21 +413,26 @@ function Radar({me,access}){
   Busy(true);reset();Msg(kind==='venues'?'Buscando locais musicais…':'Buscando eventos…');
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
-   if((near||kind==='venues')&&!origin?.startsWith('https://'))return Msg('Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
+   const demo=kind==='venues'&&process.env.EXPO_PUBLIC_STAGE==='staging'&&
+    process.env.EXPO_PUBLIC_MAPS_DEMO==='1'&&url==='https://fuqdyywigufdvxoxaead.supabase.co';
+   if(!demo&&(near||kind==='venues')&&!validOrigin(origin))return Msg(kind==='venues'?'Busca integrada indisponível. Use a busca por cidade no Google Maps.':'Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
    const area=mode==='gps'?await locateDevice(Location,km,signal):mode==='cep'?await locate(cep,km,signal):null;
    if(signal.aborted)return;
    Place(area?area.city:city.trim());
    const external=async()=>{
-    if(!origin?.startsWith('https://'))throw Error();
+    if(!demo&&!validOrigin(origin))throw Error();
     const {data:{session}}=await db.auth.getSession();
     if(signal.aborted||!session?.access_token)throw Error('session');
     const headers={Authorization:'Bearer '+session.access_token};
     if(area)headers['X-Radar-Area']=[area.origin.lat,area.origin.lon,km].join(',');
     const params=new URLSearchParams();
-    if(!area)params.set('city',city.trim());
+    if(!area)headers['X-Radar-City']=encodeURIComponent(city.trim());
     if(kind==='venues')params.set('category',category);
-    const path=(kind==='venues'?'/venues':'/events')+'?'+params.toString();
-    const res=await fetch(origin+path,{method:'POST',headers,signal});
+    const path=kind==='venues'?'/venues?'+params.toString():'/events';
+    if(demo){headers.apikey=anon;headers['X-Radar-Category']=category}
+    const endpoint=demo?url+'/functions/v1/radar-demo':origin+path;
+    const res=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers,signal});
+    if(demo&&res.status===429)throw Error('demo_limit');
     if(res.status===403)throw Error('access');
     if(kind==='venues'&&res.status===503)throw Error('places_disabled');
     if(!res.ok)throw Error();
@@ -434,7 +442,7 @@ function Radar({me,access}){
    };
    if(kind==='venues'){
     try{const data=await external();if(!signal.aborted){Venues(data.places);Msg(data.places.length?data.places.length+' local(is) encontrado(s).':'Nenhum local encontrado. Amplie o raio ou altere a região.');}}
-    catch(e){if(!signal.aborted)Msg(e.message==='places_disabled'?'Busca Google Places ainda não habilitada. Pesquise por cidade para abrir a busca externa do Google Maps.':e.message==='access'?'Verifique o acesso ao Radar e seu plano.':'Google Places indisponível. Tente novamente ou abra o Google Maps.')}
+    catch(e){if(!signal.aborted)Msg(e.message==='demo_limit'?'Limite de testes atingido. Aguarde antes de tentar outra busca.':e.message==='places_disabled'?'Busca Google Places ainda não habilitada. Pesquise por cidade para abrir a busca externa do Google Maps.':e.message==='access'?'Verifique o acesso ao Radar e seu plano.':'Google Places indisponível. Tente novamente ou abra o Google Maps.')}
     return;
    }
    const [local,remote]=await Promise.allSettled([near?[]:rpc('events'),external()]);
@@ -454,7 +462,7 @@ function Radar({me,access}){
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
  const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort,reference);
  const pins=venuePins(filtered);
- const localPins=venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})));
+ const localPins=venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})),true);
  const fallback=kind==='venues'?venueSearchLink(category,near?place:city):null;
  return box({gap:14},label('Radar'),
  box(row,btn('Eventos',()=>{Kind('events');reset()},kind==='events',busy),btn('Locais musicais',()=>{Kind('venues');reset()},kind==='venues',busy)),
@@ -496,7 +504,7 @@ function Radar({me,access}){
  !!e.reasons.length&&txt(e.reasons.join(' · '),15,gold),
  !reference&&(e.artists.length>0||e.genres.length>0)&&btn('Ver shows parecidos',()=>focusShow(e)),
  ...e.offers.map(o=>btn('Ver em '+o.name,()=>show(o.url),true)),
- !!e.venue&&box(row,btn('Abrir no Google Maps',()=>show(mapsLink(e))),btn('Como chegar',()=>show(directionsLink(e)))))),
+ (!!e.venue||!!e.venuePosition)&&box(row,btn('Abrir no Google Maps',()=>show(mapsLink(e))),btn('Como chegar',()=>show(directionsLink(e)))))),
  filtered.length>shown&&btn('Mostrar mais eventos',()=>Show(n=>n+10)));
 }
 function Community({me}){
@@ -515,7 +523,7 @@ function DeleteAccount(){
  B(true);
  try{
  const {data:{session}}=await db.auth.getSession();
- const res=await fetch(url+'/functions/v1/wavia-delete',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({password:pass,confirm})});
+ const res=await fetch(url+'/functions/v1/wavia-delete',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{apikey:anon,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({password:pass,confirm})});
  if(!res.ok)throw Error();
  await logout();
  }catch{E('Não foi possível excluir. Confira a senha e tente de novo.')}finally{B(false)}
@@ -627,6 +635,7 @@ function Home({user,access,refreshAccess}){
 export default function Wavia(){
  const [user,U]=useState(null),[recover,R]=useState(false),[error,E]=useState('');
  useEffect(()=>{
+ if(!db)return;
  const {data:{subscription}}=db.auth.onAuthStateChange((event,session)=>{U(session?.user?.id||null);if(!session)R(false);if(event==='PASSWORD_RECOVERY')R(true)});
  async function receive(link){
  if(!link||!link.startsWith(redirect+'#'))return;
@@ -644,6 +653,7 @@ export default function Wavia(){
  const app=AppState.addEventListener('change',state=>state==='active'?db.auth.startAutoRefresh():db.auth.stopAutoRefresh());
  return()=>{listen.remove();app.remove();subscription.unsubscribe();db.auth.stopAutoRefresh()};
  },[]);
+ if(!db)return h(SafeAreaProvider,null,box({padding:24},txt('WAVIA indisponível. Configure o ambiente de acesso.',16,'#662699')));
  return h(SafeAreaProvider,null,!user&&!!error&&txt(error,15,'#662699'),
  user&&!recover?h(AccessGate,{user,key:user}):h(Auth,{key:recover?'reset':'auth',recovery:recover,finish:()=>R(false)}));
 }

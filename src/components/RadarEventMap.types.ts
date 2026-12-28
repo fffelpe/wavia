@@ -2,6 +2,7 @@ export type VenuePin = {
   id: string;
   title: string;
   venue?: string;
+  placeId?: string;
   latitude: number;
   longitude: number;
 };

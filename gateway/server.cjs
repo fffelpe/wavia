@@ -24,13 +24,13 @@ setInterval(()=>{for (const [id,s] of sessions) if (s.expires<Date.now()) sessio
 async function member(req) {
  const bearer = req.headers.authorization;
  if (!bearer?.startsWith('Bearer ')) return;
- const response = await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/auth/v1/user',{
+ const response = await fetch(env.SUPABASE_URL+'/auth/v1/user',{
   headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},redirect:'error',signal:AbortSignal.timeout(6000)
  });
  if(response.ok) return (await response.json()).id;
 }
 async function accountAccess(req){
- const r=await fetch((env.SUPABASE_URL||'https://kbysbzsikykaqcbzocsy.supabase.co')+'/rest/v1/rpc/wavia_access_status',{
+ const r=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/wavia_access_status',{
   method:'POST',headers:{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},
   body:'{}',redirect:'error',signal:AbortSignal.timeout(6000)
  });
@@ -52,6 +52,10 @@ async function exchange(s,code) {
  if (!r.ok) throw Error('exchange');
  return (await r.json()).access_token;
 }
+function trustedSite(site){
+ try{return (site===env.WAVIA_WEB_ORIGIN||site===origin)&&site.startsWith('https://')&&new URL(site).origin===site}
+ catch{return false}
+}
 async function handle(req,res) {
  res.setHeader('Cache-Control','no-store');
  res.setHeader('Referrer-Policy','no-referrer');
@@ -59,6 +63,21 @@ async function handle(req,res) {
  const reply=(status,data={})=>{res.statusCode=status;res.end(JSON.stringify(data))};
  const url=new URL(req.url,origin);
  const get=k=>url.searchParams.get(k);
+ // Web clients must be explicitly allowed. Native apps still require a verified bearer.
+ if(['/events','/venues','/start','/collect'].includes(url.pathname)){
+  res.setHeader('Vary','Origin');
+  const site=req.headers.origin;
+  if(site!==undefined){
+   if(!trustedSite(site))return reply(403);
+   res.setHeader('Access-Control-Allow-Origin',site);
+  }
+  if(req.method==='OPTIONS'){
+   if(!site||req.headers['access-control-request-method']!=='POST')return reply(403);
+   res.setHeader('Access-Control-Allow-Methods','POST');
+   res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-Radar-Area, X-Radar-City, X-Ticket');
+   res.statusCode=204;return res.end();
+  }
+ }
  if((url.pathname==='/events'||url.pathname==='/venues')&&req.method==='POST'){
   const user=await member(req);
   if(!user)return reply(401);
@@ -69,16 +88,23 @@ async function handle(req,res) {
   radarRequests.set(user,count+1);
   const header=req.headers['x-radar-area'];
   const origin=parseArea(header);
-  if(header!==undefined?!origin:!validCity(get('city')))return reply(400);
   if(origin&&!radiusAllowed(access,origin.km))return reply(403,{code:'premium_required'});
+  const encodedCity=req.headers['x-radar-city'];
+  // Support older clients but never combine multiple search areas.
+  if(url.searchParams.getAll('city').length>1||(encodedCity!==undefined&&get('city')!==null))return reply(400);
+  let city=get('city');
+  if(encodedCity!==undefined){
+   try{city=decodeURIComponent(encodedCity)}catch{return reply(400)}
+  }
+  if(header!==undefined?(!origin||city!==null):!validCity(city))return reply(400);
   if(url.pathname==='/venues'){
    const category=get('category');
    if(!venueCategory(category))return reply(400);
    if(env.WAVIA_GOOGLE_PLACES_ENABLED!=='1'||!env.GOOGLE_PLACES_SERVER_KEY)return reply(503,{code:'places_disabled'});
-   try{return reply(200,await discoverPlaces({city:get('city'),origin,category},env.GOOGLE_PLACES_SERVER_KEY))}
+   try{return reply(200,await discoverPlaces({city,origin,category},env.GOOGLE_PLACES_SERVER_KEY))}
    catch{return reply(502,{code:'places_unavailable'})}
   }
-  return reply(200,await discover(get('city'),origin,env));
+  return reply(200,await discover(city,origin,env));
  }
  if (url.pathname==='/start' && req.method==='POST') {
   const provider=get('provider');
@@ -145,7 +171,7 @@ async function handle(req,res) {
  return reply(404);
 }
 if(require.main===module){
- if(env.SUPABASE_URL && (!env.SUPABASE_URL.startsWith('https://') || new URL(env.SUPABASE_URL).origin!==env.SUPABASE_URL))throw Error('Use an HTTPS Supabase origin without path or credentials');
+ if(!env.SUPABASE_URL || (!env.SUPABASE_URL.startsWith('https://') || new URL(env.SUPABASE_URL).origin!==env.SUPABASE_URL))throw Error('Use an HTTPS Supabase origin without path or credentials');
  if(env.STAGE==='staging'&&(!env.SUPABASE_URL||new URL(env.SUPABASE_URL).hostname==='kbysbzsikykaqcbzocsy.supabase.co'))throw Error('Use a separate Supabase project for staging');
  if(!origin || new URL(origin).origin!==origin || !origin.startsWith('https://') || !env.SUPABASE_PUBLISHABLE_KEY) throw Error('Configure HTTPS origin and Supabase key');
  http.createServer((req,res)=>handle(req,res).catch(()=>{res.statusCode=502;res.end('{}')})).listen(Number(env.PORT||8787),'127.0.0.1');

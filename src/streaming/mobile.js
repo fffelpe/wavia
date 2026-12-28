@@ -8,12 +8,17 @@ function eventList(events,city,query,favorites,genres,sort='recommended',referen
  const prefs=preferences(favorites,genres);
  const seen=new Map();
  const arr=v=>Array.isArray(v)?v:[];
- const safeLink=v=>typeof v==='string'&&/^https:\/\//i.test(v);
+ const safeLink=v=>{
+  if(typeof v!=='string'||!/^https:\/\//i.test(v))return false;
+  try{const u=new URL(v);return !!u.hostname&&!u.username&&!u.password&&!u.port}catch{return false}
+ };
  const finiteKm=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  for(const e of arr(events)){
   if(!key(e?.title)||!safeLink(e.source_url)||!key(e.city)||typeof e.starts_at!=='string'||!Number.isFinite(Date.parse(e.starts_at)))continue;
   if(city&&key(e.city)!==key(city))continue;
-  const id=JSON.stringify([key(e.title),key(e.city),key(e.venue),e.starts_at,!!e.dateOnly]);
+  // Keep local venue times separate from UTC timestamps without a known time zone.
+  const start=/(?:Z|[+-]\d\d:\d\d)$/i.test(e.starts_at)?new Date(e.starts_at).toISOString():e.starts_at;
+  const id=JSON.stringify([key(e.title),key(e.city),key(e.venue),start,!!e.dateOnly]);
   const prev=seen.get(id);
   const artists=uniqueLabels([...arr(prev?.artists),...arr(e.artists)]);
   const genres=uniqueLabels([...arr(prev?.genres),...arr(e.genres)]);
@@ -31,7 +36,8 @@ function eventList(events,city,query,favorites,genres,sort='recommended',referen
  return reference?similarShows(rows,reference,sort):orderEvents(rows,sort);
 }
 function mapsLink(e){
- return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([e.venue,e.city,'Brasil'].filter(Boolean).join(', '));
+ const p=venuePosition(e);
+ return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p?p.lat+','+p.lon:[e.venue,e.city,'Brasil'].filter(Boolean).join(', '));
 }
 function palette(genres){
  const g=genres.map(key);

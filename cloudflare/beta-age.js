@@ -31,7 +31,7 @@ async function yoti(env,path,body) {
   return res.json();
 }
 
-const approved = "age_status='verified' AND provider='yoti' AND unixepoch(age_expiry)>unixepoch()";
+const approved = "age_status='verified' AND provider='yoti' AND unixepoch(age_expiry)>unixepoch() AND EXISTS (SELECT 1 FROM age_checks c WHERE c.member_id=beta_eligible.member_id AND unixepoch(c.verified_at)<=unixepoch() AND unixepoch(c.expires_at)<=unixepoch(c.verified_at)+604800 AND length(trim(c.provider_reference))>0)";
 // Recheck current membership on every protected server request. Never trust UI state.
 export async function verifiedMember(env,hash) {
   const row=await query(env,'SELECT member_id FROM beta_eligible WHERE session_hash=? AND '+approved,hash);
@@ -52,7 +52,8 @@ async function start(env,hash) {
     doc_scan:{allowed:true,threshold:18,authenticity:'AUTO',level:'PASSIVE'},
     callback:{auto:true,url:callback},cancel_url:callback,
     retry_enabled:false,resume_enabled:false,synchronous_checks:true});
-  if(!idPattern.test(s?.id)||s.status!=='PENDING'||!(Date.parse(s.expires_at)>Date.now()))return unavailable();
+  if(!idPattern.test(s?.id)||s.status!=='PENDING'||!(Date.parse(s.expires_at)>Date.now())||
+    (s.sdk_id!==undefined&&s.sdk_id!==env.YOTI_SDK_ID)||(s.reference_id!==undefined&&s.reference_id!==attempt))return unavailable();
   const bound=await query(env,`UPDATE beta_access SET yoti_id=?, pending_until=min(pending_until,unixepoch(?))
     WHERE session_hash=? AND attempt=? AND pending_until>unixepoch() AND member_id IN
     (SELECT member_id FROM beta_eligible WHERE age_status IS NULL OR age_status='pending') RETURNING member_id`,

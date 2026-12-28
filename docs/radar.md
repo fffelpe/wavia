@@ -60,3 +60,21 @@ A descoberta de pessoas é separada do Places. Consulte [descoberta regional pri
 - Testar Places com chave restrita e SDKs nativos em staging, verificar atribuição, desempenho, acessibilidade e custos.
 - Agendar a limpeza de regiões expiradas e testar as regras com contas distintas em staging antes do lançamento.
 - Integrar provedor externo de verificação 18+ e validar compras reais no servidor antes de liberar o app.
+
+### Mapa na web e origem do aplicativo
+
+O aplicativo web completo usa o componente RadarEventMap.web.tsx. O beta simulado e o site institucional permanecem isolados. Com a Maps Embed API habilitada, defina EXPO_PUBLIC_GOOGLE_MAPS_EMBED_KEY para a compilação web com uma chave exclusiva restrita à API e aos domínios HTTPS autorizados. Permita apenas https://www.google.com em frame-src do aplicativo. Mantenha a política restrita do site institucional.
+
+O mapa abre por escolha do usuário. Para um estabelecimento usa o Place ID, para um evento centraliza a visualização nas coordenadas públicas da casa. O quadro não recebe permissão para acessar GPS, câmera ou microfone. O navegador informa ao Google o domínio de origem e o IP. Sem chave, permanecem disponíveis os links externos e os trajetos sem ponto de partida.
+
+Configure WAVIA_WEB_ORIGIN no gateway com a origem HTTPS exata do app, sem caminho ou barra final. O novo cliente usa X-Radar-City com a cidade codificada ou X-Radar-Area com a região aproximada. Não registre esses cabeçalhos. Os clientes anteriores ainda podem consultar por cidade na URL. Remova parâmetros de consulta dos registros do proxy. Para o app completo, configure explicitamente as credenciais públicas do projeto Supabase correspondente e EXPO_PUBLIC_STREAM_ORIGIN. O gateway requer SUPABASE_URL.
+
+Valide em homologação que nenhum quadro é carregado antes do toque, que o local escolhido confere com o cartão, que fechar o mapa remove o quadro e que o modo manual funciona sem GPS. Confira os modos [place e view](https://developers.google.com/maps/documentation/embed/embedding-map) e as [restrições de chaves](https://developers.google.com/maps/api-security-best-practices).
+
+### Demonstração sem faturamento
+
+A função radar-demo aceita apenas o projeto de homologação. Use a [Maps Demo Key](https://developers.google.com/maps/demo-key) para avaliar a Places API (New). Guarde a chave de demonstração somente nos segredos das Edge Functions da homologação como WAVIA_MAPS_DEMO_KEY. Nunca coloque a chave em EXPO_PUBLIC, no repositório ou em uma URL. Não vincule uma conta de faturamento ou use uma chave normal nesse campo. O tipo da chave precisa ser conferido no console do Google.
+
+Rode npm run build:maps-demo para montar dist/radar-demo/index.js com os mesmos filtros do gateway. Implante o arquivo exclusivamente na homologação como radar-demo, com verificação JWT ativa. Configure o aplicativo completo com EXPO_PUBLIC_STAGE=staging, o par de URL e chave pública do Supabase de homologação e EXPO_PUBLIC_MAPS_DEMO=1. Use a origem https://teste.joinwavia.social na web. O protótipo com dados simulados continua isolado.
+
+No Radar, ative Locais musicais com uma conta de teste verificada. A consulta requer uma cidade ou área aproximada. A função aguarda cinco segundos entre consultas na mesma instância. A cota do projeto é controlada pelo Google. Os resultados podem ser abertos pelos links do Google Maps sem chave adicional. A demonstração não habilita a API Embed ou os SDKs nativos. Para encerrar o teste, desative a opção, remova a chave do ambiente de homologação e retire a função de demonstração. Não publique em produção.

@@ -41,7 +41,7 @@ test('Ticketmaster filters cancelled and unrelated URLs and caches by city',asyn
  await assert.rejects(concerts('Recife','test',async()=>new Response(null,{status:429})));
 });
 test('gateway requires authentication before querying concerts',async()=>{
- process.env.STREAM_ORIGIN='https://example.org';process.env.TICKETMASTER_API_KEY='test';
+ process.env.STREAM_ORIGIN='https://example.org';process.env.SUPABASE_URL='https://fixture.supabase.co';process.env.TICKETMASTER_API_KEY='test';
  const {handle}=require('../gateway/server.cjs');
  const res={setHeader(){},end(){}};
  await handle({url:'/events?city=Recife',method:'POST',headers:{}},res);
@@ -154,7 +154,7 @@ test('GPS is opt-in, foreground only and yields rounded coordinates',async()=>{
   Accuracy:{Balanced:3},
   requestForegroundPermissionsAsync:async()=>{calls.push('permission');return {status:'granted'}},
   hasServicesEnabledAsync:async()=>{calls.push('services');return true},
-  getCurrentPositionAsync:async opts=>{calls.push(opts);return {coords:{latitude:-23.5511695,longitude:-46.6340198,accuracy:8}}}
+  getCurrentPositionAsync:async opts=>{calls.push(opts);return {timestamp:Date.now(),coords:{latitude:-23.5511695,longitude:-46.6340198,accuracy:8}}}
  };
  assert.deepEqual(await locateDevice(location,10),{origin:region,city:''});
  assert.deepEqual(calls,['permission','services',{accuracy:3}]);
@@ -240,7 +240,7 @@ test('person location is quantized into a fixed cell, without raw GPS data',asyn
  assert.deepEqual(regionCell(-23.7,-46.7),{latCell:-95,lonCell:-187});
  assert.equal(regionCell(51,-1),null);
  const location={Accuracy:{Balanced:3},requestForegroundPermissionsAsync:async()=>({status:'granted'}),
-  hasServicesEnabledAsync:async()=>true,getCurrentPositionAsync:async()=>({coords:{latitude:-23.5511695,longitude:-46.6340198}})};
+  hasServicesEnabledAsync:async()=>true,getCurrentPositionAsync:async()=>({timestamp:Date.now(),coords:{accuracy:12,latitude:-23.5511695,longitude:-46.6340198}})};
  assert.deepEqual(await locateRegion(location),{latCell:-95,lonCell:-187});
  await assert.rejects(locateRegion({...location,requestForegroundPermissionsAsync:async()=>({status:'denied'}),getCurrentPositionAsync:()=>assert.fail()}),/permission/);
 });
@@ -413,4 +413,53 @@ test('Ticketmaster proximity searches do not retain a location key in the shared
 test('missing time does not merge into a confirmed midnight show',()=>{
  const midnight={...event,starts_at:'2031-01-01T00:00:00'};
  assert.equal(eventList([midnight,{...midnight,dateOnly:true}],'','',[],[]).length,2);
+});
+
+test('public pins and Maps links never include private coordinates or a start point',()=>{
+ const row={...event,id:'venue-1',venuePosition:{lat:-23.56,lon:-46.63},origin:{lat:-23.51234,lon:-46.65432}};
+ const pin=venuePins([row],true)[0];
+ assert.equal(pin.placeId,'venue-1');
+ assert.equal(venuePins([row])[0].placeId,undefined);
+ assert.equal(new URL(mapsLink(row)).searchParams.get('query'),'-23.56,-46.63');
+ assert.ok(!directionsLink(row).includes('origin='));
+ assert.ok(!JSON.stringify(pin).includes('-23.51234'));
+});
+test('GPS needs both timestamp and accuracy',async()=>{
+ const gps=(accuracy,timestamp)=>({Accuracy:{Balanced:3},requestForegroundPermissionsAsync:async()=>({status:'granted'}),
+  hasServicesEnabledAsync:async()=>true,getCurrentPositionAsync:async()=>({timestamp,coords:{latitude:-23.55,longitude:-46.63,accuracy}})});
+ await assert.rejects(locateDevice(gps(null,Date.now()),5),/accuracy/);
+ await assert.rejects(locateDevice(gps(10,null),5),/stale/);
+});
+test('related genres break exact ties and equivalent UTC times merge across offers',()=>{
+ const a={...event,title:'A',starts_at:'2030-03-01T20:00:00-03:00',genres:['rock']};
+ const b={...a,title:'B',genres:['rock','soulful house','Soulful House']};
+ const rows=eventList([a,b,{...b,starts_at:'2030-03-01T23:00:00Z',source_url:'https://example.org/2'}],'','',[],['rock','deep house']);
+ assert.equal(rows.length,2);assert.equal(rows[0].title,'B');
+ assert.equal(rows[0].offers.length,2);assert.equal(rows[0].reasons.length,2);
+ assert.deepEqual(eventList([{...a,source_url:'https://user@example.org'}],'','',[],[]),[]);
+});
+test('web Radar trusts one configured site and rejects ambiguous or invalid locations',async t=>{
+ const {handle}=require('../gateway/server.cjs');
+ const site='https://app.example.org',old=process.env.WAVIA_WEB_ORIGIN;
+ process.env.WAVIA_WEB_ORIGIN=site;
+ t.after(()=>{if(old===undefined)delete process.env.WAVIA_WEB_ORIGIN;else process.env.WAVIA_WEB_ORIGIN=old});
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'web-test'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json({age_status:'verified',plan:'free',radar_enabled:true});
+  throw Error('unexpected provider');
+ });
+ async function call(origin,headers={},url='/venues?category=shows',method='OPTIONS'){
+  const res={setHeader(k,v){this[k]=v},end(){}};
+  await handle({url,method,headers:{origin,authorization:'Bearer fixture','access-control-request-method':'POST',...headers}},res);
+  return res;
+ }
+ const allowed=await call(site);assert.equal(allowed.statusCode,204);
+ assert.equal(allowed['Access-Control-Allow-Origin'],site);
+ assert.equal((await call(site+'.invalid')).statusCode,403);
+ assert.equal((await call('null')).statusCode,403);
+ const city={'x-radar-city':encodeURIComponent('São Paulo')};
+ assert.equal((await call(site,city,undefined,'POST')).statusCode,503);
+ assert.equal((await call(site,city,'/events?city=Rio','POST')).statusCode,400);
+ assert.equal((await call(site,{...city,'x-radar-area':'-23.55,-46.63,5'},undefined,'POST')).statusCode,400);
+ assert.equal((await call(site,{'x-radar-city':'%XX'},undefined,'POST')).statusCode,400);
 });
