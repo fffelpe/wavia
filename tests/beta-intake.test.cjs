@@ -118,3 +118,36 @@ test('queue cap leaves no applicant or orphaned contact',async t => {
   assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicants').get().n,200);
   assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicant_contacts').get().n,200);
 });
+
+test('page hides contact fields until the API opens and accepts only a verified 202',async t=>{
+ const {default:page}=await import('../beta-site/worker.js');
+ const {runInNewContext}=require('node:vm');
+ const res=await page.fetch(new Request(origin+'/'));
+ const html=await res.text();
+ assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ assert.ok(html.includes('<form id="signup" hidden'));
+ const js=html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1];
+ const x=await setup(t);
+ for(const open of [false,true]){
+  const elements={};
+  const element=id=>elements[id]??={hidden:id==='signup',validity:{valid:true},addEventListener(k,fn){this[k]=fn},reset(){this.done=true}};
+  const document={getElementById:element,createElement:()=>({}),head:{appendChild:s=>s.onload()}};
+  const turnstile={render(id,config){assert.equal(config.action,'beta_signup');config.callback('test-response');return 0},reset(){}};
+  const fetch=async(path,opts)=>{
+   assert.equal(path,'/beta/apply');
+   assert.equal(opts.credentials,'omit');
+   return x.send({method:opts.method||'GET',input:opts.body?JSON.parse(opts.body):undefined},{WAVIA_BETA_SIGNUP_ENABLED:String(open)});
+  };
+  await runInNewContext(js,{document,turnstile,AbortSignal,fetch});
+  assert.equal(elements.signup.hidden,!open);
+  assert.equal(x.calls.length,0);
+  if(!open)continue;
+  assert.equal(elements.send.disabled,true);
+  elements.email.value='fixture@example.invalid';elements.consent.checked=true;
+  await elements.signup.submit({preventDefault(){}});
+  assert.equal(elements.title.textContent,'Pedido recebido');
+  assert.equal(elements.signup.hidden,true);
+  assert.equal(elements.signup.done,true);
+  assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicant_contacts').get().n,1);
+ }
+});
