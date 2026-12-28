@@ -23,6 +23,8 @@ async function fixture(t){
    const rows=db.prepare(stmt.sql).all(...stmt.args.map(a=>a.value)).map(r=>Object.values(r).map(value=>({value})));
    return Response.json({results:[{type:'ok',response:{result:{rows}}},{type:'ok'}]});
   }
+  if(u.hostname==='accounts.spotify.com')return opts.body.get('code')==='accepted'?Response.json({access_token:'fake'}):new Response(null,{status:401});
+  if(u.hostname==='api.spotify.com')return Response.json({items:[{track:{id:'song',type:'track',artists:[{name:'Artist'}],name:'Sample'}}]});
   assert.equal(u.hostname,'age.yoti.com');
   assert.equal(opts.headers['Yoti-SDK-Id'],env.YOTI_SDK_ID);
   if(opts.method==='POST'){
@@ -37,7 +39,7 @@ async function fixture(t){
   return Response.json({...session,...result});
  });
  async function run(action,overrides={},options={}){
-  const headers={origin,cookie,...(action==='feedback'?{'content-type':'application/json'}:{}),...(action==='claim'?{authorization:'Bearer '+code}:{})};
+  const headers={origin,cookie,...(['feedback','music'].includes(action)?{'content-type':'application/json'}:{}),...(action==='claim'?{authorization:'Bearer '+code}:{})};
   const res=await worker.fetch(new Request(origin+'/beta/age/'+action,{method:'POST',headers,...options}),{...env,...overrides});
   const set=res.headers.get('set-cookie');
   if(set){assert.match(set,/HttpOnly; Secure; SameSite=Strict/);cookie=set.split(';')[0]}
@@ -165,4 +167,28 @@ test('invalid verification times or references block status and feedback',async 
   db.exec('ROLLBACK TO invalid; RELEASE invalid');
  }
  assert.equal(await status('status'),'verified');
+});
+test('web music requires an approved active invitation, 18+ and explicit provider setup',async t=>{
+ const {run,status,db}=await fixture(t);
+ await status('claim');
+ const send=(input,env={})=>run('music',env,{body:JSON.stringify(input)});
+ assert.equal((await send({op:'list'})).status,403);
+ await status('start');assert.equal(await status('status'),'verified');
+ assert.deepEqual((await (await send({op:'list'})).json()).services,[]);
+ const cfg={WAVIA_WEB_MUSIC_ENABLED:'true',SPOTIFY_CLIENT_ID:'fixture',SPOTIFY_CLIENT_SECRET:'private'};
+ const start=await (await send({op:'start',provider:'spotify'},cfg)).json();
+ assert.equal(new URL(start.target).hostname,'accounts.spotify.com');
+ assert.equal(new URL(start.target).searchParams.get('redirect_uri'),origin+'/beta/age/music-return');
+ assert.ok(!start.target.includes('private'));
+ const input={op:'collect',provider:'spotify',state:start.state,code:'test-code'};
+ assert.equal((await send({...input,state:'a'.repeat(64)},cfg)).status,403);
+ assert.equal((await send(input,cfg)).status,503);
+ assert.equal((await send(input,cfg)).status,403);
+ const fresh=await (await send({op:'start',provider:'spotify'},cfg)).json();
+ const success=await send({...input,state:fresh.state,code:'accepted'},cfg);
+ const data=await success.json();
+ assert.equal(data.tracks[0].title,'Sample');
+ assert.equal(JSON.stringify(data).includes('fake'),false);
+ db.exec("UPDATE age_checks SET status='revoked'");
+ assert.equal((await send({op:'list'},cfg)).status,403);
 });
