@@ -413,12 +413,14 @@ function Radar({me,access}){
   Busy(true);reset();Msg(kind==='venues'?'Buscando locais musicais…':'Buscando eventos…');
   const origin=process.env.EXPO_PUBLIC_STREAM_ORIGIN;
   try{
-   if((near||kind==='venues')&&!validOrigin(origin))return Msg(kind==='venues'?'Busca integrada indisponível. Use a busca por cidade no Google Maps.':'Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
+   const demo=kind==='venues'&&process.env.EXPO_PUBLIC_STAGE==='staging'&&
+    process.env.EXPO_PUBLIC_MAPS_DEMO==='1'&&url==='https://fuqdyywigufdvxoxaead.supabase.co';
+   if(!demo&&(near||kind==='venues')&&!validOrigin(origin))return Msg(kind==='venues'?'Busca integrada indisponível. Use a busca por cidade no Google Maps.':'Busca por distância indisponível. Consulte por cidade ou abra as agendas oficiais.');
    const area=mode==='gps'?await locateDevice(Location,km,signal):mode==='cep'?await locate(cep,km,signal):null;
    if(signal.aborted)return;
    Place(area?area.city:city.trim());
    const external=async()=>{
-    if(!validOrigin(origin))throw Error();
+    if(!demo&&!validOrigin(origin))throw Error();
     const {data:{session}}=await db.auth.getSession();
     if(signal.aborted||!session?.access_token)throw Error('session');
     const headers={Authorization:'Bearer '+session.access_token};
@@ -427,7 +429,10 @@ function Radar({me,access}){
     if(!area)headers['X-Radar-City']=encodeURIComponent(city.trim());
     if(kind==='venues')params.set('category',category);
     const path=kind==='venues'?'/venues?'+params.toString():'/events';
-    const res=await fetch(origin+path,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers,signal});
+    if(demo){headers.apikey=anon;headers['X-Radar-Category']=category}
+    const endpoint=demo?url+'/functions/v1/radar-demo':origin+path;
+    const res=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers,signal});
+    if(demo&&res.status===429)throw Error('demo_limit');
     if(res.status===403)throw Error('access');
     if(kind==='venues'&&res.status===503)throw Error('places_disabled');
     if(!res.ok)throw Error();
@@ -437,7 +442,7 @@ function Radar({me,access}){
    };
    if(kind==='venues'){
     try{const data=await external();if(!signal.aborted){Venues(data.places);Msg(data.places.length?data.places.length+' local(is) encontrado(s).':'Nenhum local encontrado. Amplie o raio ou altere a região.');}}
-    catch(e){if(!signal.aborted)Msg(e.message==='places_disabled'?'Busca Google Places ainda não habilitada. Pesquise por cidade para abrir a busca externa do Google Maps.':e.message==='access'?'Verifique o acesso ao Radar e seu plano.':'Google Places indisponível. Tente novamente ou abra o Google Maps.')}
+    catch(e){if(!signal.aborted)Msg(e.message==='demo_limit'?'Limite de testes atingido. Aguarde antes de tentar outra busca.':e.message==='places_disabled'?'Busca Google Places ainda não habilitada. Pesquise por cidade para abrir a busca externa do Google Maps.':e.message==='access'?'Verifique o acesso ao Radar e seu plano.':'Google Places indisponível. Tente novamente ou abra o Google Maps.')}
     return;
    }
    const [local,remote]=await Promise.allSettled([near?[]:rpc('events'),external()]);
