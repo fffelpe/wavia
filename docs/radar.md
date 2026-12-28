@@ -60,3 +60,13 @@ A descoberta de pessoas é separada do Places. Consulte [descoberta regional pri
 - Testar Places com chave restrita e SDKs nativos em staging, verificar atribuição, desempenho, acessibilidade e custos.
 - Agendar a limpeza de regiões expiradas e testar as regras com contas distintas em staging antes do lançamento.
 - Integrar provedor externo de verificação 18+ e validar compras reais no servidor antes de liberar o app.
+
+### Mapa na web e origem do aplicativo
+
+O aplicativo web completo usa o componente RadarEventMap.web.tsx. O beta simulado e o site institucional permanecem isolados. Com a Maps Embed API habilitada, defina EXPO_PUBLIC_GOOGLE_MAPS_EMBED_KEY para a compilação web com uma chave exclusiva restrita à API e aos domínios HTTPS autorizados. Permita apenas https://www.google.com em frame-src do aplicativo. Mantenha a política restrita do site institucional.
+
+O mapa abre por escolha do usuário. Para um estabelecimento usa o Place ID, para um evento centraliza a visualização nas coordenadas públicas da casa. O quadro não recebe permissão para acessar GPS, câmera ou microfone. O navegador informa ao Google o domínio de origem e o IP. Sem chave, permanecem disponíveis os links externos e os trajetos sem ponto de partida.
+
+Configure WAVIA_WEB_ORIGIN no gateway com a origem HTTPS exata do app, sem caminho ou barra final. O novo cliente usa X-Radar-City com a cidade codificada ou X-Radar-Area com a região aproximada. Não registre esses cabeçalhos. Os clientes anteriores ainda podem consultar por cidade na URL. Remova parâmetros de consulta dos registros do proxy. Para o app completo, configure explicitamente as credenciais públicas do projeto Supabase correspondente e EXPO_PUBLIC_STREAM_ORIGIN. O gateway requer SUPABASE_URL.
+
+Valide em homologação que nenhum quadro é carregado antes do toque, que o local escolhido confere com o cartão, que fechar o mapa remove o quadro e que o modo manual funciona sem GPS. Confira os modos [place e view](https://developers.google.com/maps/documentation/embed/embedding-map) e as [restrições de chaves](https://developers.google.com/maps/api-security-best-practices).

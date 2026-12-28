@@ -153,3 +153,16 @@ test('feedback requires an active verified member and persists one editable eval
  assert.equal((await submit({rating:1})).status,403);
  assert.equal(db.prepare('SELECT rating FROM beta_feedback').get().rating,3);
 });
+
+test('invalid verification times or references block status and feedback',async t=>{
+ const {status,db}=await fixture(t);
+ await status('claim');await status('start');
+ assert.equal(await status('status'),'verified');
+ for(const change of ["verified_at=datetime('now','+10 minutes')","expires_at=datetime('now','+8 days')","provider_reference=' '"]){
+  db.exec('SAVEPOINT invalid; UPDATE age_checks SET '+change);
+  assert.equal(await status('status'),'blocked');
+  assert.equal(await status('feedback',{}, {body:'{"rating":4}'}),'blocked');
+  db.exec('ROLLBACK TO invalid; RELEASE invalid');
+ }
+ assert.equal(await status('status'),'verified');
+});

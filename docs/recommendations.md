@@ -27,3 +27,5 @@ A migração substitui apenas a função interna do PR de localização (a funç
 - Testes SQL com fixtures de idade, bloqueios, preferências, região e limiar de afinidade.
 - Antes de liberar, aplicar as migrações em um projeto Supabase separado, executar os testes com contas de teste, validar a RPC de descoberta existente e medir o tempo da consulta com bibliotecas grandes.
 - Validar eventos reais autorizados, diferenças de horário, ausência de metadados e a interface Android/iOS. Nenhum provedor foi habilitado nesta etapa.
+
+Em empates de artista ou gênero exato, famílias relacionadas adicionais desempatam antes da distância. Cada família conta uma vez, com limite de quatro. Sessões com o mesmo instante em fusos explícitos são agrupadas. Horários locais sem fuso permanecem separados dos horários UTC.

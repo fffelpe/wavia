@@ -13,11 +13,10 @@ async function readPosition(location,signal,maxAccuracy){
  const p=point(current?.coords?.latitude,current?.coords?.longitude);
  if(!p)throw Error('region');
  const {accuracy}=current.coords;
- if(accuracy!=null&&(!Number.isFinite(accuracy)||accuracy<0||accuracy>maxAccuracy))throw Error('accuracy');
- if(current.timestamp!=null){
-  const age=Date.now()-current.timestamp;
-  if(!Number.isFinite(age)||age>120000||age< -30000)throw Error('stale');
- }
+ if(!Number.isFinite(accuracy)||accuracy<0||accuracy>maxAccuracy)throw Error('accuracy');
+ if(!Number.isFinite(current.timestamp))throw Error('stale');
+ const age=Date.now()-current.timestamp;
+ if(age>120000||age< -30000)throw Error('stale');
  return p;
 }
 async function locateDevice(location,km,signal){
@@ -41,10 +40,10 @@ function venuePosition(event){
  return p&&point(p.lat,p.lon)||null;
 }
 // Public event coordinates only; never a user's location.
-function venuePins(events){
+function venuePins(events,fromPlaces=false){
  return events.flatMap(e=>{
   const p=venuePosition(e);
-  return p?[{id:String(e.id),title:e.title,venue:e.venue,latitude:p.lat,longitude:p.lon}]:[];
+  return p?[{id:String(e.id),...(fromPlaces?{placeId:e.id}:{}),title:e.title,venue:e.venue,latitude:p.lat,longitude:p.lon}]:[];
  }).slice(0,100);
 }
 function pinRegion(pins){

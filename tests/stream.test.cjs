@@ -45,7 +45,7 @@ test('MusicBrainz requires exact title, artist and unambiguous recording',()=>{
  assert.equal(resolveRecording({...t,album:'Record'},[item,alt]),alt);
 });
 test('gateway binds one-time collection to authenticated user and ticket',async()=>{
- Object.assign(process.env,{STREAM_ORIGIN:'https://example.org',YOUTUBE_CLIENT_ID:'id',YOUTUBE_CLIENT_SECRET:'secret'});
+ Object.assign(process.env,{STREAM_ORIGIN:'https://example.org',SUPABASE_URL:'https://fixture.supabase.co',YOUTUBE_CLIENT_ID:'id',YOUTUBE_CLIENT_SECRET:'secret'});
  const {handle}=require('../gateway/server.cjs');
  const original=global.fetch;
  let exchanges=0;
