@@ -1,3 +1,4 @@
+import BetaServices from './BetaServices';
 import React, { useMemo, useReducer, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -88,8 +89,9 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
    <Heading title="Estilos musicais"/>{genresControl}
    <Heading title="Artistas" detail="Toque na estrela para ajustar as recomendações."/>
    {artists.map(([name,genre],i)=><Pressable key={name} accessibilityRole="button" accessibilityState={{selected:state.favorites.includes(name)}} onPress={()=>act('favorite',name)} style={styles.event}><View style={[styles.avatar,{backgroundColor:['#463b83','#553b6c','#27606a','#633d55'][i%4]}]}><Text style={styles.avatarText}>{name.split(' ').slice(0,2).map(x=>x[0]).join('')}</Text></View><View style={styles.grow}><Text style={styles.label}>{name}</Text><Text style={styles.muted}>{genre}</Text></View><Text style={styles.save}>{state.favorites.includes(name)?'★':'☆'}</Text></Pressable>)}
-   <Heading title="Serviços de música"/><Note>Conexões simuladas. Nenhuma conta, senha ou histórico real é solicitado.</Note>
+   <Heading title="Serviços de música"/>{verified?<BetaServices/>:<><Note>Conexões simuladas. Nenhuma conta, senha ou histórico real é solicitado.</Note>
    {providers.map(p=><View key={p} style={styles.toggle}><View style={styles.grow}><Text style={styles.label}>{p}</Text><Text style={styles.muted}>{state.connected.includes(p)?'Conectado (simulação)':'Não conectado'}</Text></View><Button secondary label={state.connected.includes(p)?'Desconectar':'Simular'} onPress={()=>act('stream',p)}/></View>)}
+   </>}
    <Heading title="Eventos salvos"/>{events.filter(e=>state.saved.includes(e.id)).map(e=>eventCard(e))}{!state.saved.length&&<Text style={styles.muted}>Você ainda não salvou eventos.</Text>}
   </>;
   if(state.tab==='match')return <>
@@ -109,6 +111,7 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
    <Heading title="Radar" detail="Descubra eventos e espaços musicais."/>
    <View style={styles.card}>{feature('Ativar Radar','O acesso à localização real está desligado nesta beta.','radar')}</View>
    {state.radar&&<>
+    {verified&&state.area==='city'&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('casas de shows em '+state.city+', Brasil')} target="_blank" rel="noreferrer" style={{color:'#91e4ff'}}>Ver casas de shows reais em {state.city} no Google Maps ↗</a>}
     <View style={styles.chips}><Chip label="Eventos" selected={state.kind==='events'} onPress={()=>act('radarKind','events')}/><Chip label="Locais musicais" selected={state.kind==='venues'} onPress={()=>act('radarKind','venues')}/></View>
     <Heading title="Onde buscar?"/><View style={styles.chips}>{[['city','Cidade'],['cep','CEP'],['gps','GPS simulado']].map(([v,label])=><Chip key={v} label={label} selected={state.area===v} onPress={()=>act('area',v)}/>)}</View>
     {state.area==='cep'?<><Text style={styles.muted}>Use apenas o CEP de teste: 01000-000.</Text><TextInput accessibilityLabel="CEP fictício" placeholder="01000-000" placeholderTextColor={muted} keyboardType="number-pad" value={state.cep} onChangeText={v=>act('cep',v)} style={styles.input}/></>:<View style={styles.chips}>{cities.map(c=><Chip key={c} label={c} selected={state.city===c} onPress={()=>act('city',c)}/>)}</View>}
