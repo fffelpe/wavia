@@ -151,3 +151,33 @@ test('page hides contact fields until the API opens and accepts only a verified 
   assert.equal(x.db.prepare('SELECT COUNT(*) n FROM beta_applicant_contacts').get().n,1);
  }
 });
+
+test('landing only answers the beta origin, with an empty HEAD body',async ()=>{
+ const {default:page}=await import('../beta-site/worker.js');
+ for(const url of ['https://preview.example.invalid/','https://joinwavia.social/',origin+'/beta/apply']){
+  assert.equal((await page.fetch(new Request(url))).status,404);
+ }
+ assert.equal((await page.fetch(new Request(origin+'/',{method:'POST'}))).status,405);
+ const head=await page.fetch(new Request(origin+'/index.html',{method:'HEAD'}));
+ assert.equal(head.status,200);
+ assert.equal(await head.text(),'');
+ assert.match(head.headers.get('cache-control'),/no-store/);
+});
+
+test('landing keeps signup disabled and explains asynchronous verification setup failure',async ()=>{
+ const {default:page}=await import('../beta-site/worker.js');
+ const {runInNewContext}=require('node:vm');
+ const html=await (await page.fetch(new Request(origin+'/'))).text();
+ const js=html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1];
+ for(const turnstile of [undefined,{render(){throw Error('provider unavailable')}}]){
+  const elements={};
+  let script;
+  const element=id=>elements[id]??={hidden:id==='signup',validity:{valid:true},addEventListener(k,fn){this[k]=fn}};
+  const document={getElementById:element,createElement:()=>({}),head:{appendChild:s=>{script=s}}};
+  await runInNewContext(js,{document,turnstile,AbortSignal,fetch:async()=>Response.json({open:true})});
+  assert.ok(script);
+  assert.doesNotThrow(()=>script.onload());
+  assert.equal(elements.send.disabled,true);
+  assert.match(elements.status.textContent,/A verificação falhou/);
+ }
+});
