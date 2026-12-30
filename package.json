@@ -61,7 +61,8 @@
       "plist": "5.0.1"
     },
     "@expo/fingerprint": {
-      "minimatch": "11.0.18"
-    }
+      "minimatch": "11.0.31"
+    },
+    "minimatch@^11.0.0": "11.0.31"
   }
 }
