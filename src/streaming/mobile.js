@@ -6,6 +6,7 @@ function layout(width,fontScale=1){
 }
 function eventList(events,city,query,favorites,genres,sort='recommended',reference=null){
  const prefs=preferences(favorites,genres);
+ const cityKey=key(city),queryKey=key(query);
  const seen=new Map();
  const arr=v=>Array.isArray(v)?v:[];
  const safeLink=v=>{
@@ -15,7 +16,7 @@ function eventList(events,city,query,favorites,genres,sort='recommended',referen
  const finiteKm=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  for(const e of arr(events)){
   if(!key(e?.title)||!safeLink(e.source_url)||!key(e.city)||typeof e.starts_at!=='string'||!Number.isFinite(Date.parse(e.starts_at)))continue;
-  if(city&&key(e.city)!==key(city))continue;
+  if(cityKey&&key(e.city)!==cityKey)continue;
   // Keep local venue times separate from UTC timestamps without a known time zone.
   const start=/(?:Z|[+-]\d\d:\d\d)$/i.test(e.starts_at)?new Date(e.starts_at).toISOString():e.starts_at;
   const id=JSON.stringify([key(e.title),key(e.city),key(e.venue),start,!!e.dateOnly]);
@@ -31,7 +32,7 @@ function eventList(events,city,query,favorites,genres,sort='recommended',referen
   const distanceKm=finiteKm(prev?.distanceKm)?prev.distanceKm:finiteKm(e.distanceKm)?e.distanceKm:null;
   seen.set(id,{...(prev||e),venuePosition:venuePosition(prev)||venuePosition(e),distanceKm,artists,genres,sourceReasons,tags,offers});
  }
- const rows=[...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(key(query)))
+ const rows=[...seen.values()].filter(e=>key([e.title,e.city,e.venue,...e.tags].join(' ')).includes(queryKey))
   .map(e=>({...e,...eventAffinity(e,prefs)}));
  return reference?similarShows(rows,reference,sort):orderEvents(rows,sort);
 }

@@ -219,3 +219,61 @@ test('Last.fm callback cannot be claimed twice or with a fake user parameter',as
  assert.equal((await call('/collect?state='+state,'POST',ticket)).statusCode,200);
  assert.equal((await call('/collect?state='+state,'POST',ticket)).statusCode,410);
 });
+
+test('library discards malformed provider metadata and stops repeated YouTube page tokens',async()=>{
+ let calls=0;
+ const response=await readLibrary('youtube','fixture',null,async()=>{
+  calls++;
+  return ok({items:[{id:'ok',snippet:{title:'A - B',categoryId:'10'}},{id:{private:'no'},snippet:{title:'A - C',categoryId:'10'}}],nextPageToken:'same'});
+ });
+ assert.equal(calls,2);
+ assert.equal(response.limited,true);
+ assert.deepEqual(response.tracks,[{id:'ok',artist:'A',title:'B'}]);
+ const spotify=await readLibrary('spotify','fixture',null,async()=>ok({items:[
+  {track:{id:'bad',type:'track',name:{private:'no'},artists:[{name:'A'}]}},
+  {track:{id:'valid',type:'track',name:' B ',artists:[{name:' A '}],album:{name:{private:'no'}}}}
+ ]}));
+ assert.deepEqual(spotify.tracks,[{id:'valid',artist:'A',title:'B'}]);
+});
+
+test('native gateway discards the library when access is revoked during provider retrieval',async t=>{
+ const {handle}=require('../gateway/server.cjs');
+ let verified=true;
+ t.mock.method(globalThis,'fetch',async(url)=>{
+  const u=String(url);
+  if(u.includes('/auth/v1/user'))return ok({id:'user'});
+  if(u.includes('wavia_access_status'))return ok({age_status:verified?'verified':'revoked',plan:'free',radar_enabled:false});
+  if(u.includes('oauth2'))return ok({access_token:'fixture'});
+  verified=false;
+  return ok({items:[{id:'private-track',snippet:{categoryId:'10',title:'A - B'}}]});
+ });
+ async function call(url,method='POST',ticket){
+  const res={setHeader(){},writeHead(status){this.statusCode=status},end(body){if(body)this.body=JSON.parse(body)}};
+  await handle({url,method,headers:{authorization:'Bearer user','x-ticket':ticket}},res);return res;
+ }
+ const {state,ticket}=(await call('/start?provider=youtube')).body;
+ assert.equal((await call('/callback?state='+state+'&code=abc','GET')).statusCode,302);
+ const result=await call('/collect?state='+state,'POST',ticket);
+ assert.equal(result.statusCode,403);
+ assert.deepEqual(result.body,{code:'age_verification_required'});
+ assert.equal((await call('/collect?state='+state,'POST',ticket)).statusCode,410);
+});
+
+test('duplicate recordings merge genre evidence without multiplying votes or depending on order',()=>{
+ const duplicate={mbid:'R1',state:'matched',provider:'lastfm',genres:[]};
+ const tracks=[duplicate,{...duplicate,provider:'apple',genres:['Forró','forro']},{...duplicate,mbid:'r2',genres:['jazz']}];
+ assert.deepEqual(suggestedStyles(tracks),suggestedStyles([...tracks].reverse()));
+ assert.equal(suggestedStyles(tracks).length,2);
+ const me={profile:{genres:['Forró']}};
+ assert.deepEqual(sessionTaste(me,{manual:['forro','Jazz',null]}).profile.genres,['Forró','jazz']);
+ assert.deepEqual(me.profile.genres,['Forró']);
+});
+
+test('event sorting handles unknown distances and invalid ranks deterministically without mutating source',()=>{
+ const {orderEvents}=require('../src/streaming/recommendations');
+ const rows=[{id:'a',title:'A',starts_at:'2027-01-01',rank:NaN},{id:'b',title:'B',starts_at:'2027-01-02',rank:50,distanceKm:10},{id:'c',title:'C',starts_at:'2027-01-03',rank:10,distanceKm:2}];
+ assert.deepEqual(orderEvents(rows).map(x=>x.id),['b','c','a']);
+ assert.deepEqual(orderEvents(rows,'nearby').map(x=>x.id),['c','b','a']);
+ assert.deepEqual(orderEvents(rows,'upcoming').map(x=>x.id),['a','b','c']);
+ assert.deepEqual(rows.map(x=>x.id),['a','b','c']);
+});

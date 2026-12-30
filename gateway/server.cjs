@@ -168,9 +168,11 @@ async function handle(req,res) {
   if(!current())return reply(410);
   sessions.delete(state);
   if(!s.token&&!s.code)return reply(403);
-  if(s.provider==='lastfm')return reply(200,await lastfmLibrary(s));
-  const token=s.token||await exchange(s,s.code);
-  return reply(200,await readLibrary(s.provider,token,env.APPLE_DEVELOPER_TOKEN));
+  const library=s.provider==='lastfm'?await lastfmLibrary(s):
+   await readLibrary(s.provider,s.token||await exchange(s,s.code),env.APPLE_DEVELOPER_TOKEN);
+  // Provider requests may take seconds; never return private library data after revocation.
+  if(await member(req)!==s.user||!isVerified(await accountAccess(req)))return reply(403,{code:'age_verification_required'});
+  return reply(200,library);
  }
  return reply(404);
 }
