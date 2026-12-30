@@ -80,3 +80,30 @@ test('beta EAS profiles and isolated native identifiers',()=>{
   for(const[k,v]of Object.entries({WAVIA_APP_VARIANT:oldA,EXPO_PUBLIC_WAVIA_BETA:oldB,WAVIA_MAPS_ANDROID:oldMap}))v===undefined?delete process.env[k]:process.env[k]=v;
  }
 });
+
+test('beta map is optional, city-only and consent is cleared when leaving Radar or changing area',()=>{
+ let s=enter();
+ assert.equal(s.radarMap,false);
+ assert.strictEqual(step(s,'radarMap',true),s);
+ s=step(step(s,'toggle','radar'),'tab','radar');
+ s=step(s,'radarMap',true);assert.equal(s.radarMap,true);
+ s=step(s,'city','Curitiba');assert.equal(s.radarMap,false);
+ s=step(s,'radarMap',true);s=step(s,'area','gps');assert.equal(s.radarMap,false);
+ assert.strictEqual(step(s,'radarMap',true),s);
+ s=step(step(s,'area','city'),'radarMap',true);
+ assert.equal(step(s,'tab','library').radarMap,false);
+ assert.equal(step(s,'toggle','radar').radarMap,false);
+ assert.equal(step(s,'reset').radarMap,false);
+});
+test('map transmits only a selected public city and uses a safe fallback without a configured key',()=>{
+ const {betaMapLinks}=require('../src/beta/map');
+ const links=betaMapLinks('São Paulo','public-fixture');
+ const map=new URL(links.embed);
+ assert.equal(map.origin,'https://www.google.com');
+ assert.equal(map.pathname,'/maps/embed/v1/search');
+ assert.equal(map.searchParams.get('q'),'casas de shows e música ao vivo em São Paulo, Brasil');
+ assert.deepEqual([...map.searchParams.keys()].sort(),['key','language','q','region']);
+ assert.equal(betaMapLinks('Curitiba','').embed,null);
+ assert.equal(betaMapLinks('01000-000','public-fixture'),null);
+ assert.equal(betaMapLinks('-23.551,-46.631','public-fixture'),null);
+});

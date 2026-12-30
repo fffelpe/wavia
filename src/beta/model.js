@@ -32,7 +32,7 @@ function catalog(now=new Date()){
 const venues=baseEvents.map(e=>({id:'v'+e.id.slice(1),name:e.venue,city:e.city,category:e.category,distanceKm:e.distanceKm}));
 const categories=['Todos','Casas de shows','Música ao vivo','Clubes'];
 const radiusAllowed=(plan,radius)=>[5,10].includes(radius)||(plan==='premium'&&[25,50].includes(radius));
-const initial=()=>({entered:false,tab:'community',genres:['Deep House','Soulful House'],favorites:['Delano Smith','Chic'],saved:[],connected:[],community:true,radar:false,friends:false,dating:false,regions:{friends:false,dating:false},mode:'friends',plan:'free',theme:true,city:'São Paulo',area:'city',cep:'',radius:10,kind:'events',category:'Todos',sort:'recommended',query:'',radarStatus:'idle',seen:{friends:[],dating:[]},blocked:[],matches:[],checked:[],messages:{}});
+const initial=()=>({entered:false,tab:'community',genres:['Deep House','Soulful House'],favorites:['Delano Smith','Chic'],saved:[],connected:[],community:true,radar:false,radarMap:false,friends:false,dating:false,regions:{friends:false,dating:false},mode:'friends',plan:'free',theme:true,city:'São Paulo',area:'city',cep:'',radius:10,kind:'events',category:'Todos',sort:'recommended',query:'',radarStatus:'idle',seen:{friends:[],dating:[]},blocked:[],matches:[],checked:[],messages:{}});
 const toggle=(arr,v)=>arr.includes(v)?arr.filter(x=>x!==v):[...arr,v];
 const mark=(s,id)=>s.checked.includes(id)?s:{...s,checked:[...s.checked,id]};
 const resetRadar=s=>({...s,radarStatus:'idle',query:''});
@@ -42,23 +42,24 @@ function reduce(s,a){
  if(!s.entered)return s;
  const v=a.value;
  switch(a.type){
- case 'tab':return tabs.includes(v)?{...s,tab:v}:s;
+ case 'tab':return tabs.includes(v)?{...s,tab:v,radarMap:v==='radar'?s.radarMap:false}:s;
  case 'genre':return genres.includes(v)?{...s,genres:toggle(s.genres,v)}:s;
  case 'favorite':return artists.some(x=>x[0]===v)?mark({...s,favorites:toggle(s.favorites,v)},'favorite'):s;
  case 'stream':return providers.includes(v)?mark({...s,connected:toggle(s.connected,v)},'stream'):s;
  case 'save':return baseEvents.some(e=>e.id===v)?{...s,saved:toggle(s.saved,v)}:s;
  case 'toggle':{
   if(!['community','radar','friends','dating','theme'].includes(v))return s;
-  let n={...s,[v]:!s[v]};if(v==='radar')n=resetRadar(n);
+  let n={...s,[v]:!s[v]};if(v==='radar')n=resetRadar({...n,radarMap:false});
   if(modes.includes(v)){if(n[v])n=mark(n,'match');else n.regions={...n.regions,[v]:false}}
   return n;
  }
  case 'mode':return modes.includes(v)?{...s,mode:v}:s;
  case 'region':return modes.includes(v)&&s[v]?mark({...s,regions:{...s.regions,[v]:!s.regions[v]}},'privacy'):s;
  case 'plan':return ['free','premium'].includes(v)?mark(resetRadar({...s,plan:v,radius:radiusAllowed(v,s.radius)?s.radius:10}),'plan'):s;
+ case 'radarMap':return s.radar&&s.tab==='radar'&&s.area==='city'?{...s,radarMap:v===true}:s;
  case 'radarKind':return s.radar&&['events','venues'].includes(v)?resetRadar({...s,kind:v}):s;
- case 'area':return s.radar&&['city','cep','gps'].includes(v)?resetRadar({...s,area:v,sort:v==='city'&&s.sort==='nearby'?'recommended':s.sort}):s;
- case 'city':return s.radar&&cities.includes(v)?resetRadar({...s,city:v}):s;
+ case 'area':return s.radar&&['city','cep','gps'].includes(v)?resetRadar({...s,area:v,radarMap:false,sort:v==='city'&&s.sort==='nearby'?'recommended':s.sort}):s;
+ case 'city':return s.radar&&cities.includes(v)?resetRadar({...s,city:v,radarMap:false}):s;
  case 'cep':return s.radar?resetRadar({...s,cep:String(v).replace(/[^0-9-]/g,'').slice(0,9)}):s;
  case 'radius':return s.radar&&radiusAllowed(s.plan,v)?resetRadar({...s,radius:v}):s;
  case 'category':return s.radar&&categories.includes(v)?{...s,category:v}:s;
