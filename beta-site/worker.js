@@ -58,7 +58,7 @@ async function start(){
   const script=document.createElement('script');
   script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
   script.onerror=failure;
-  script.onload=()=>{widget=turnstile.render('#challenge',{sitekey:'0x4AAAAAAG7ez9OeXiuDUhpO',action:'beta_signup',size:'flexible',callback:value=>{token=value;notice.textContent='';refresh()},'expired-callback':expire,'error-callback':failure})};
+  script.onload=()=>{try{widget=turnstile.render('#challenge',{sitekey:'0x4AAAAAAG7ez9OeXiuDUhpO',action:'beta_signup',size:'flexible',callback:value=>{token=value;notice.textContent='';refresh()},'expired-callback':expire,'error-callback':failure})}catch{failure()}};
   document.head.appendChild(script);
  }catch{el('title').textContent='Consulta indisponível';el('info').textContent='Não foi possível conferir as vagas. Atualize a página em instantes.'}
 }

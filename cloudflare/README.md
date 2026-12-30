@@ -9,3 +9,16 @@ Este Worker oferece teste de conectividade e uma rota de inscrição desligada p
 5. Aplique `turso/schema.sql` pelo console SQL do Turso. Valide as tabelas e as permissões antes de implementar as APIs.
 
 O Pages e o Worker não estão automaticamente conectados por este commit. O domínio `teste.joinwavia.social` é do Pages; configure roteamento da API separadamente. O backend existente usa Supabase e exige migração funcional para libSQL. Não exponha Turso diretamente ao navegador.
+
+## Validação da página pública de inscrições
+
+O Worker `wavia-beta` usa `beta-site/worker.js` e aceita somente a origem HTTPS canônica `teste.joinwavia.social`. Ele não é o Worker `wavia-beta-api` e não deve receber seus secrets ou bindings. Uma prévia em outro domínio é rejeitada pelo código.
+
+O gatilho de build da página de inscrições deve apenas validar a compilação enquanto a beta estiver fechada:
+
+```sh
+npx --yes wrangler@4.177.0 deploy beta-site/worker.js --name wavia-beta --compatibility-date 2026-12-22 --dry-run
+node --test tests/beta-intake.test.cjs
+```
+
+O primeiro comando empacota sem publicar uma prévia ou alterar o Worker ativo. Não remova o `--dry-run` para contornar falhas de configuração. A implantação real e a abertura das inscrições continuam sujeitas ao checklist de liberação.
