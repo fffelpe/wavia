@@ -1,4 +1,5 @@
 import BetaServices from './BetaServices';
+import BetaRadarMap from './BetaRadarMap';
 import React, { useMemo, useReducer, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -111,10 +112,11 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
    <Heading title="Radar" detail="Descubra eventos e espaços musicais."/>
    <View style={styles.card}>{feature('Ativar Radar','O acesso à localização real está desligado nesta beta.','radar')}</View>
    {state.radar&&<>
-    {verified&&state.area==='city'&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('casas de shows em '+state.city+', Brasil')} target="_blank" rel="noreferrer" style={{color:'#91e4ff'}}>Ver casas de shows reais em {state.city} no Google Maps ↗</a>}
     <View style={styles.chips}><Chip label="Eventos" selected={state.kind==='events'} onPress={()=>act('radarKind','events')}/><Chip label="Locais musicais" selected={state.kind==='venues'} onPress={()=>act('radarKind','venues')}/></View>
     <Heading title="Onde buscar?"/><View style={styles.chips}>{[['city','Cidade'],['cep','CEP'],['gps','GPS simulado']].map(([v,label])=><Chip key={v} label={label} selected={state.area===v} onPress={()=>act('area',v)}/>)}</View>
     {state.area==='cep'?<><Text style={styles.muted}>Use apenas o CEP de teste: 01000-000.</Text><TextInput accessibilityLabel="CEP fictício" placeholder="01000-000" placeholderTextColor={muted} keyboardType="number-pad" value={state.cep} onChangeText={v=>act('cep',v)} style={styles.input}/></>:<View style={styles.chips}>{cities.map(c=><Chip key={c} label={c} selected={state.city===c} onPress={()=>act('city',c)}/>)}</View>}
+    {state.area==='city'&&<View style={styles.card}><Toggle title={verified&&Platform.OS==='web'?'Ativar mapa interativo':'Ativar mapa ilustrativo'} detail={verified&&Platform.OS==='web'?'O Google Maps recebe apenas a cidade escolhida e seu IP. Não usamos GPS.':'Diagrama de teste, sem serviço externo.'} value={state.radarMap} onChange={v=>act('radarMap',v)}/></View>}
+    {verified&&Platform.OS==='web'&&state.area==='city'&&state.radarMap&&<BetaRadarMap city={state.city}/>}
     {state.area!=='city'&&<><Heading title="Raio de busca"/><View style={styles.chips}>{[5,10,25,50].map(r=><Chip key={r} label={r+' km'+(!radiusAllowed(state.plan,r)?' · Premium':'')} disabled={!radiusAllowed(state.plan,r)} selected={state.radius===r} onPress={()=>act('radius',r)}/>)}</View></>}
     {state.area==='gps'&&<Button secondary label="Simular localização negada" onPress={()=>act('deny')}/>}
     <Button label="Buscar no Radar" onPress={()=>act('search')}/>
@@ -124,7 +126,7 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
      <Heading title={state.kind==='events'?'Eventos encontrados':'Locais encontrados'} detail="Resultados de um catálogo fictício. Não servem para planejar visitas ou comprar ingressos."/>
      <TextInput accessibilityLabel="Filtrar resultados fictícios" placeholder="Filtrar resultados" placeholderTextColor={muted} style={styles.input} value={state.query} onChangeText={v=>act('query',v)}/>
      {state.kind==='venues'?<View style={styles.chips}>{categories.map(c=><Chip key={c} label={c} selected={state.category===c} onPress={()=>act('category',c)}/>)}</View>:<View style={styles.chips}>{[['recommended','Relevância'],['upcoming','Data'],['nearby','Distância']].filter(([v])=>v!=='nearby'||state.area!=='city').map(([v,label])=><Chip key={v} label={label} selected={v===state.sort} onPress={()=>act('sort',v)}/>)}</View>}
-     <DemoMap items={results} kind={state.kind} onSelect={selectResult}/>
+     {!verified&&state.radarMap&&<DemoMap items={results} kind={state.kind} onSelect={selectResult}/>}
      {results.map((e,i)=>state.kind==='events'?eventCard(e,state.area!=='city'):<Pressable key={e.id} accessibilityRole="button" onPress={()=>open('venue',e)} style={styles.event}><Text style={styles.mapIndex}>{i+1}</Text><View style={styles.grow}><Text style={styles.label}>{e.name}</Text><Text style={styles.muted}>{e.category}{state.area!=='city'?' · '+e.distanceKm+' km (simulados)':''}</Text></View><Text style={styles.save}>›</Text></Pressable>)}
      {!results.length&&<Note>Nenhum resultado. Altere os filtros ou a cidade.</Note>}
     </>}
@@ -146,7 +148,7 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
  function modalBody(){
   const {type,item}=modal;
   if(type==='event')return <><Text style={styles.h2}>{item.title}</Text><Text style={styles.reason}>{item.genres.join(' · ')}</Text><Text style={styles.body}>{dateLabel(item.starts_at)} · {item.city}</Text><Text style={styles.body}>{item.venue}</Text>{item.reasons?.map(r=><Text key={r} style={styles.reason}>{r}</Text>)}<Note>Evento fictício. Não existe ingresso à venda nesta beta.</Note><Button label={state.saved.includes(item.id)?'Remover dos salvos':'Salvar evento'} onPress={()=>act('save',item.id)}/></>;
-  if(type==='venue')return <><Text style={styles.h2}>{item.name}</Text><Text style={styles.body}>{item.city} · {item.category}</Text><Note>Local fictício. O mapa nesta beta é ilustrativo; nenhum serviço de mapas é acionado.</Note></>;
+  if(type==='venue')return <><Text style={styles.h2}>{item.name}</Text><Text style={styles.body}>{item.city} · {item.category}</Text><Note>Local fictício. Este resultado não aparece no mapa de locais reais.</Note></>;
   if(type==='block')return <><Text style={styles.h2}>Bloquear {item.name}?</Text><Text style={styles.body}>O perfil será ocultado nas duas modalidades e as conversas simuladas serão removidas.</Text><Button label="Confirmar bloqueio" onPress={()=>{act('vote',item.id,{vote:'block'});close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
   if(type==='chat')return <><Text style={styles.h2}>Conversa com {people.find(p=>p.id===item.id).name}</Text><Note>Conversa fictícia. As mensagens ficam apenas nesta sessão e não são enviadas.</Note>{(state.messages[item.id+'|'+item.mode]||[]).map((m,i)=><View key={i} style={styles.bubble}><Text style={styles.body}>{m}</Text></View>)}<TextInput accessibilityLabel="Mensagem fictícia" style={styles.input} placeholder="Escreva uma mensagem de teste" placeholderTextColor={muted} value={chat} onChangeText={setChat} maxLength={200}/><Button label="Simular envio" disabled={!chat.trim()||!canChat(state,item.id,item.mode)} onPress={()=>{act('message',chat,{id:item.id,mode:item.mode});setChat('');}}/></>;
   if(type==='reset')return <><Text style={styles.h2}>Recomeçar a beta?</Text><Text style={styles.body}>Suas escolhas, conversas e o roteiro desta sessão serão apagados.</Text><Button label="Reiniciar" onPress={()=>{act('reset');if(verified)dispatch({type:'enter',adult:true});setAdult(false);setRating(0);setComment('');close();}}/><Button secondary label="Cancelar" onPress={close}/></>;
