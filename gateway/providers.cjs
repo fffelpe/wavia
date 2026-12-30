@@ -38,7 +38,8 @@ function normalize(provider, item) {
 }
 async function readLibrary(provider, token, developer, request = fetch) {
   if (!Object.hasOwn(endpoints,provider) || !token) throw Error('authorization');
-  const seen = new Map();
+  const seen = new Map(), pageTokens = new Set();
+  const label = v => typeof v === 'string' && v.trim().length <= 300 ? v.trim() : '';
   let cursor = '';
   for (let page=0;page<4;page++) {
     const url = new URL(endpoints[provider]);
@@ -63,10 +64,21 @@ async function readLibrary(provider, token, developer, request = fetch) {
     if (data.error || !Array.isArray(rows)) throw Error('provider data');
     for (const item of rows.slice(0,50)) {
       const track = item && normalize(provider,item);
-      if (track?.id && track.title && track.artist) seen.set(track.id,track);
+      if (!track) continue;
+      const id = track.id;
+      if (!((typeof id === 'string' && id.length > 0 && id.length <= 256) ||
+        (Number.isSafeInteger(id) && id > 0))) continue;
+      const title=label(track.title),artist=label(track.artist),album=label(track.album);
+      if (!title || !artist) continue;
+      seen.set(String(id),{id,title,artist,...(album?{album}:{})});
     }
     cursor = provider==='youtube' ? data.nextPageToken : data.next;
     if (!cursor) break;
+    // An invalid or repeated YouTube token cannot advance the pagination.
+    if (provider === 'youtube') {
+      if (typeof cursor !== 'string' || cursor.length > 2048 || pageTokens.has(cursor)) break;
+      pageTokens.add(cursor);
+    }
   }
   return {tracks:[...seen.values()],limited:Boolean(cursor)};
 }

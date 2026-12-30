@@ -57,14 +57,19 @@ function similarShows(rows,reference,sort='recommended'){
  return orderEvents(matches,sort);
 }
 const km=row=>typeof row.distanceKm==='number'&&Number.isFinite(row.distanceKm)&&row.distanceKm>=0?row.distanceKm:Infinity;
-const byDistance=(a,b)=>km(a)===km(b)?0:km(a)-km(b);
-const byDate=(a,b)=>a.starts_at.localeCompare(b.starts_at);
+// Precompute normalized title/venue and numeric keys once per item, rather than
+// normalizing repeatedly in the sort comparator. Keep source rows immutable.
 function orderEvents(rows,sort='recommended'){
- return [...rows].sort((a,b)=>{
-  const stable=()=>byDate(a,b)||key(a.title).localeCompare(key(b.title))||key(a.venue).localeCompare(key(b.venue))||String(a.id||'').localeCompare(String(b.id||''));
+ const entries=rows.map((row,index)=>({row,index,distance:km(row),
+  date:typeof row.starts_at==='string'?row.starts_at:'\uffff',
+  rank:Number.isFinite(row.rank)?row.rank:0,title:key(row.title),venue:key(row.venue),id:String(row.id||'')}));
+ const byDistance=(a,b)=>a.distance===b.distance?0:a.distance-b.distance;
+ const byDate=(a,b)=>a.date.localeCompare(b.date);
+ return entries.sort((a,b)=>{
+  const stable=()=>byDate(a,b)||a.title.localeCompare(b.title)||a.venue.localeCompare(b.venue)||a.id.localeCompare(b.id)||a.index-b.index;
   return sort==='nearby'?byDistance(a,b)||b.rank-a.rank||stable():
    sort==='upcoming'?byDate(a,b)||b.rank-a.rank||byDistance(a,b)||stable():
    b.rank-a.rank||byDistance(a,b)||stable();
- });
+ }).map(x=>x.row);
 }
 module.exports={similarShows,key,families,familyByGenre,uniqueLabels,preferences,eventAffinity,orderEvents};
