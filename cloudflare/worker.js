@@ -25,7 +25,7 @@ export default {
     if (url.pathname !== '/internal/db-check') return json({ error: 'not_found' }, 404);
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     const expected = env.WAVIA_HEALTHCHECK_TOKEN;
-    const supplied = request.headers.get('authorization')?.replace(/^Bearer /i, '') || '';
+    const supplied = request.headers.get('authorization')?.match(/^Bearer ([^\s,]+)$/i)?.[1] || '';
     if (!expected || !supplied || !safeEqual(supplied, expected)) return json({ error: 'unauthorized' }, 401);
     if (env.WAVIA_ENV !== 'beta' || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
       return json({ status: 'not_configured' }, 503);
