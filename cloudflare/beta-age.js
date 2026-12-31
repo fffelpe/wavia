@@ -116,7 +116,7 @@ async function handlePayload(request,env,hash,forMusic=false) {
     } finally {reader.releaseLock();}
     payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
   }catch{return reply('invalid_request',400);}
-  if(forMusic)return music(payload,env,hash,{query,verifiedMember,reply});
+  if(forMusic)return music(payload,env,hash,{query,verifiedMember,reply,approved});
   if(!payload||Array.isArray(payload)||typeof payload!=='object'||
     Object.keys(payload).some(k=>!['rating','comment'].includes(k))||
     !Number.isInteger(payload.rating)||payload.rating<1||payload.rating>5||

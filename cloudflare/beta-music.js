@@ -25,7 +25,7 @@ export function returnPage(){
  </script></html>`,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-"+nonce+"'" }});
 }
 
-export async function music(input,env,hash,{query,verifiedMember,reply}){
+export async function music(input,env,hash,{query,verifiedMember,reply,approved}){
  const member=await verifiedMember(env,hash);
  if(!member)return reply('blocked',403);
  if(input?.op==='list')return reply('services',200,{services:Object.keys(specs).filter(p=>enabled(env,p))});
@@ -40,10 +40,14 @@ export async function music(input,env,hash,{query,verifiedMember,reply}){
     member_id TEXT PRIMARY KEY REFERENCES beta_members(id) ON DELETE CASCADE,
     session_hash TEXT NOT NULL, provider TEXT NOT NULL, state TEXT UNIQUE NOT NULL,
     verifier TEXT NOT NULL, deadline INTEGER NOT NULL)`);
-  await query(env,`INSERT INTO beta_music_requests VALUES (?,?,?,?,?,unixepoch()+300)
+  // Recheck ownership and age in the same statement that creates/replaces the request.
+  const saved=await query(env,`INSERT INTO beta_music_requests(member_id,session_hash,provider,state,verifier,deadline)
+   SELECT member_id,?,?,?,?,unixepoch()+300 FROM beta_eligible
+   WHERE member_id=? AND session_hash=? AND `+approved+`
    ON CONFLICT(member_id) DO UPDATE SET session_hash=excluded.session_hash,provider=excluded.provider,
    state=excluded.state,verifier=excluded.verifier,deadline=excluded.deadline RETURNING member_id`,
-   member,hash,p,state,verifier);
+   hash,p,state,verifier,member,hash);
+  if(!saved||await verifiedMember(env,hash)!==member)return reply('blocked',403);
   if(p==='apple')return reply('authorize',200,{state,developerToken:env.APPLE_DEVELOPER_TOKEN});
   const params=p==='lastfm'?{api_key:client,cb:callback+'?state='+state}:
    {client_id:client,redirect_uri:callback,response_type:'code',state,scope,code_challenge_method:'S256',
@@ -53,8 +57,12 @@ export async function music(input,env,hash,{query,verifiedMember,reply}){
  if(input.op!=='collect'||typeof input.state!=='string'||!/^[a-f0-9]{64}$/.test(input.state)||
    typeof input.code!=='string'||!input.code||input.code.length>8000)return reply('invalid_request',400);
  const row=await query(env,`DELETE FROM beta_music_requests WHERE member_id=? AND session_hash=? AND
-  provider=? AND state=? AND deadline>unixepoch() RETURNING verifier`,member,hash,p,input.state);
+  provider=? AND state=? AND deadline>unixepoch() AND EXISTS (
+   SELECT 1 FROM beta_eligible WHERE member_id=beta_music_requests.member_id
+   AND session_hash=beta_music_requests.session_hash AND `+approved+`)
+  RETURNING verifier`,member,hash,p,input.state);
  if(!row?.[0])return reply('expired',403);
+ if(await verifiedMember(env,hash)!==member)return reply('blocked',403);
  let result;
  if(p==='lastfm')result=await lastfmLibrary({client,secret,code:input.code});
  else{

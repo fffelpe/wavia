@@ -13,17 +13,18 @@ async function fixture(t){
  db.exec("INSERT INTO beta_applicants(id,email_hash,status) VALUES('a','hash','approved'); INSERT INTO beta_members(id,applicant_id) VALUES('m','a')");
  const code='a'.repeat(64);
  db.prepare("INSERT INTO beta_access(member_id,seat,invite_hash,expires_at) VALUES('m',1,?,unixepoch()+3600)").run(await sha256(code));
- let cookie='',session,created=0;
+ let cookie='',session,created=0,providerCalls=0,beforeSql=()=>{};
  const result={status:'COMPLETE',method:'DOC_SCAN',age:18,sdk_id:env.YOTI_SDK_ID,type:'OVER',doc_scan:{allowed:true,threshold:18,level:'PASSIVE',authenticity:'AUTO'}};
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   const u=new URL(url);
   assert.equal(opts.redirect,'error');
   if(u.hostname==='fixture.turso.io'){
    const stmt=JSON.parse(opts.body).requests[0].stmt;
+   beforeSql(stmt.sql);
    const rows=db.prepare(stmt.sql).all(...stmt.args.map(a=>a.value)).map(r=>Object.values(r).map(value=>({value})));
    return Response.json({results:[{type:'ok',response:{result:{rows}}},{type:'ok'}]});
   }
-  if(u.hostname==='accounts.spotify.com')return opts.body.get('code')==='accepted'?Response.json({access_token:'fake'}):new Response(null,{status:401});
+  if(u.hostname==='accounts.spotify.com'){providerCalls++;return opts.body.get('code')==='accepted'?Response.json({access_token:'fake'}):new Response(null,{status:401});}
   if(u.hostname==='api.spotify.com')return Response.json({items:[{track:{id:'song',type:'track',artists:[{name:'Artist'}],name:'Sample'}}]});
   assert.equal(u.hostname,'age.yoti.com');
   assert.equal(opts.headers['Yoti-SDK-Id'],env.YOTI_SDK_ID);
@@ -47,7 +48,7 @@ async function fixture(t){
   return res;
  }
  const status=async(...args)=>(await (await run(...args)).json()).status;
- return {run,status,result,db,created:()=>created};
+ return {run,status,result,db,created:()=>created,providerCalls:()=>providerCalls,beforeSql:fn=>{beforeSql=fn}};
 }
 test('age verification requires explicit beta configuration, same origin and a single-use invite',async t=>{
  const {run,status,db}=await fixture(t);
@@ -191,4 +192,38 @@ test('web music requires an approved active invitation, 18+ and explicit provide
  assert.equal(JSON.stringify(data).includes('fake'),false);
  db.exec("UPDATE age_checks SET status='revoked'");
  assert.equal((await send({op:'list'},cfg)).status,403);
+});
+
+test('web music fails closed when age or session is revoked during a database mutation',async t=>{
+ const {run,status,db,beforeSql,providerCalls}=await fixture(t);
+ await status('claim');await status('start');assert.equal(await status('status'),'verified');
+ const cfg={WAVIA_WEB_MUSIC_ENABLED:'true',SPOTIFY_CLIENT_ID:'fixture',SPOTIFY_CLIENT_SECRET:'private'};
+ const send=input=>run('music',cfg,{body:JSON.stringify(input)});
+ beforeSql(sql=>{
+  if(sql.startsWith('INSERT INTO beta_music_requests'))db.exec("UPDATE age_checks SET status='revoked'");
+ });
+ assert.equal((await send({op:'start',provider:'spotify'})).status,403);
+ assert.equal(db.prepare('SELECT count(*) n FROM beta_music_requests').get().n,0);
+ beforeSql(()=>{});
+ db.exec("UPDATE age_checks SET status='verified'");
+ const start=await (await send({op:'start',provider:'spotify'})).json();
+ assert.equal(start.status,'authorize');
+ beforeSql(sql=>{
+  if(sql.startsWith('DELETE FROM beta_music_requests'))db.exec("UPDATE beta_access SET session_hash=NULL");
+ });
+ const collect=await send({op:'collect',provider:'spotify',state:start.state,code:'accepted'});
+ assert.equal(collect.status,403);
+ assert.equal(providerCalls(),0);
+ assert.equal(db.prepare('SELECT count(*) n FROM beta_music_requests').get().n,1);
+});
+
+test('internal diagnostic rejects a bare token and never contacts Turso without Bearer authorization',async t=>{
+ const {default:worker}=await import('../cloudflare/worker.js');
+ const token='fixture-health-token';
+ const check=value=>worker.fetch(new Request('https://api.example.test/internal/db-check',
+  {headers:{authorization:value}}),{WAVIA_HEALTHCHECK_TOKEN:token});
+ t.mock.method(globalThis,'fetch',()=>assert.fail('Unauthorized request must not contact Turso'));
+ assert.equal((await check(token)).status,401);
+ assert.equal((await check('Bearer wrong')).status,401);
+ assert.equal((await check('Bearer '+token)).status,503);
 });
