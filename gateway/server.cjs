@@ -99,14 +99,21 @@ async function handle(req,res) {
    try{city=decodeURIComponent(encodedCity)}catch{return reply(400)}
   }
   if(header!==undefined?(!origin||city!==null):!validCity(city))return reply(400);
+  async function stillAllowed(){
+   if(await member(req)!==user)return false;
+   const current=await accountAccess(req);
+   return isVerified(current)&&current.radar_enabled&&(!origin||radiusAllowed(current,origin.km));
+  }
   if(url.pathname==='/venues'){
    const category=get('category');
    if(!venueCategory(category))return reply(400);
    if(env.WAVIA_GOOGLE_PLACES_ENABLED!=='1'||!env.GOOGLE_PLACES_SERVER_KEY)return reply(503,{code:'places_disabled'});
-   try{return reply(200,await discoverPlaces({city,origin,category},env.GOOGLE_PLACES_SERVER_KEY))}
+   try{const data=await discoverPlaces({city,origin,category},env.GOOGLE_PLACES_SERVER_KEY);
+    return await stillAllowed()?reply(200,data):reply(403,{code:'radar_access_required'})}
    catch{return reply(502,{code:'places_unavailable'})}
   }
-  return reply(200,await discover(city,origin,env));
+  const data=await discover(city,origin,env);
+  return await stillAllowed()?reply(200,data):reply(403,{code:'radar_access_required'});
  }
  if (url.pathname==='/start' && req.method==='POST') {
   const provider=get('provider');

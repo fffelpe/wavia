@@ -4,7 +4,7 @@ const {key,familyByGenre}=require('../streaming/recommendations');
 const genres=['Deep House','Soulful House','Techno','Jazz','Soul','Rock','Samba','MPB'];
 const artists=[['Chic','Disco · Soul'],['Delano Smith','Deep House'],['Marcos Vale','MPB · Jazz'],['Nina Simone','Jazz · Soul'],['Jeff Mills','Techno'],['Elza Soares','MPB · Samba'],['Sade','Soul'],['Gal Costa','MPB']];
 const providers=['YouTube Music','Spotify','Deezer','Apple Music'];
-const cities=['São Paulo','Rio de Janeiro','Curitiba'];
+const {cities}=require('./cities');
 const modes=['friends','dating'];
 const tabs=['community','library','match','radar','profile'];
 const tasks=[['community','Explorar a Comunidade'],['favorite','Alterar um favorito'],['stream','Simular conexão musical'],['radar','Buscar no Radar'],['location','Testar a localização negada'],['match','Ativar Amizades ou Dating'],['privacy','Alterar o filtro regional'],['plan','Testar Free e Premium'],['chat','Simular uma conversa']];
@@ -57,7 +57,7 @@ function reduce(s,a){
  case 'region':return modes.includes(v)&&s[v]?mark({...s,regions:{...s.regions,[v]:!s.regions[v]}},'privacy'):s;
  case 'plan':return ['free','premium'].includes(v)?mark(resetRadar({...s,plan:v,radius:radiusAllowed(v,s.radius)?s.radius:10}),'plan'):s;
  case 'radarMap':return s.radar&&s.tab==='radar'&&s.area==='city'?{...s,radarMap:v===true}:s;
- case 'radarKind':return s.radar&&['events','venues'].includes(v)?resetRadar({...s,kind:v}):s;
+ case 'radarKind':return s.radar&&['events','venues'].includes(v)?resetRadar({...s,kind:v,radarMap:false}):s;
  case 'area':return s.radar&&['city','cep','gps'].includes(v)?resetRadar({...s,area:v,radarMap:false,sort:v==='city'&&s.sort==='nearby'?'recommended':s.sort}):s;
  case 'city':return s.radar&&cities.includes(v)?resetRadar({...s,city:v,radarMap:false}):s;
  case 'cep':return s.radar?resetRadar({...s,cep:String(v).replace(/[^0-9-]/g,'').slice(0,9)}):s;

@@ -1,5 +1,6 @@
 import BetaServices from './BetaServices';
 import BetaRadarMap from './BetaRadarMap';
+import BetaLiveRadar from './BetaLiveRadar';
 import React, { useMemo, useReducer, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,12 +34,14 @@ function DemoMap({items,kind,onSelect}) {
   <Text style={styles.mapFooter}>Somente locais fictícios · sem GPS</Text>
  </View>;
 }
-export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {}) {
+export default function WaviaBeta({ verified = false, onLogout, onFeedback, onAccessLost } = {}) {
  const [state,dispatch]=useReducer(reduce,verified,v=>v?reduce(initial(),{type:'enter',adult:true}):initial());
  const [adult,setAdult]=useState(false),[modal,setModal]=useState(null),[rating,setRating]=useState(0),[comment,setComment]=useState(''),[chat,setChat]=useState(''),[notice,setNotice]=useState(''),[report,setReport]=useState('');
  const [feedbackBusy,setFeedbackBusy]=useState(false);
  const events=useMemo(()=>catalog(),[]);
- const recommended=community(state,events), results=radarResults(state,events), matches=suggestions(state);
+ const recommended=useMemo(()=>community(state,events),[state,events]);
+ const results=useMemo(()=>state.tab==='radar'&&state.radar?radarResults(state,events):[],[state,events]);
+ const matches=useMemo(()=>state.tab==='match'?suggestions(state):[],[state]);
  const colors=state.theme?palette(state.genres):['#19112f','#211638','#111025'];
  const act=(type,value,extra={})=>dispatch({type,value,...extra});
  const open=(type,item)=>{setNotice('');setModal({type,item});};
@@ -117,6 +120,7 @@ export default function WaviaBeta({ verified = false, onLogout, onFeedback } = {
     {state.area==='cep'?<><Text style={styles.muted}>Use apenas o CEP de teste: 01000-000.</Text><TextInput accessibilityLabel="CEP fictício" placeholder="01000-000" placeholderTextColor={muted} keyboardType="number-pad" value={state.cep} onChangeText={v=>act('cep',v)} style={styles.input}/></>:<View style={styles.chips}>{cities.map(c=><Chip key={c} label={c} selected={state.city===c} onPress={()=>act('city',c)}/>)}</View>}
     {state.area==='city'&&<View style={styles.card}><Toggle title={verified&&Platform.OS==='web'?'Ativar mapa interativo':'Ativar mapa ilustrativo'} detail={verified&&Platform.OS==='web'?'O Google Maps recebe apenas a cidade escolhida e seu IP. Não usamos GPS.':'Diagrama de teste, sem serviço externo.'} value={state.radarMap} onChange={v=>act('radarMap',v)}/></View>}
     {verified&&Platform.OS==='web'&&state.area==='city'&&state.radarMap&&<BetaRadarMap city={state.city}/>}
+    {verified&&Platform.OS==='web'&&state.area==='city'&&state.kind==='events'&&<BetaLiveRadar key={state.city} city={state.city} favorites={state.favorites} genres={state.genres} onAccessLost={onAccessLost}/>}
     {state.area!=='city'&&<><Heading title="Raio de busca"/><View style={styles.chips}>{[5,10,25,50].map(r=><Chip key={r} label={r+' km'+(!radiusAllowed(state.plan,r)?' · Premium':'')} disabled={!radiusAllowed(state.plan,r)} selected={state.radius===r} onPress={()=>act('radius',r)}/>)}</View></>}
     {state.area==='gps'&&<Button secondary label="Simular localização negada" onPress={()=>act('deny')}/>}
     <Button label="Buscar no Radar" onPress={()=>act('search')}/>

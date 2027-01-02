@@ -9,11 +9,11 @@ async function fixture(t){
  const {sha256}=await import('../cloudflare/beta-signup.js');
  const db=new DatabaseSync(':memory:');
  t.after(()=>db.close());
- for(const file of ['schema','004_beta_age','005_beta_feedback'])db.exec(fs.readFileSync('turso/'+file+'.sql','utf8'));
+ for(const file of ['schema','004_beta_age','005_beta_feedback','006_beta_radar'])db.exec(fs.readFileSync('turso/'+file+'.sql','utf8'));
  db.exec("INSERT INTO beta_applicants(id,email_hash,status) VALUES('a','hash','approved'); INSERT INTO beta_members(id,applicant_id) VALUES('m','a')");
  const code='a'.repeat(64);
  db.prepare("INSERT INTO beta_access(member_id,seat,invite_hash,expires_at) VALUES('m',1,?,unixepoch()+3600)").run(await sha256(code));
- let cookie='',session,created=0,providerCalls=0,beforeSql=()=>{};
+ let cookie='',session,created=0,providerCalls=0,radarCalls=0,beforeSql=()=>{},onRadar=()=>{};
  const result={status:'COMPLETE',method:'DOC_SCAN',age:18,sdk_id:env.YOTI_SDK_ID,type:'OVER',doc_scan:{allowed:true,threshold:18,level:'PASSIVE',authenticity:'AUTO'}};
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   const u=new URL(url);
@@ -23,6 +23,14 @@ async function fixture(t){
    beforeSql(stmt.sql);
    const rows=db.prepare(stmt.sql).all(...stmt.args.map(a=>a.value)).map(r=>Object.values(r).map(value=>({value})));
    return Response.json({results:[{type:'ok',response:{result:{rows}}},{type:'ok'}]});
+  }
+  if(u.hostname==='app.ticketmaster.com'){
+   radarCalls++;assert.equal(u.searchParams.get('city'),'São Paulo');
+   assert.match(u.searchParams.get('apikey'),/^server-only-key(?:-race)?$/);
+   assert.equal(opts.headers?.Authorization,undefined);
+   assert.equal(u.searchParams.has('geoPoint'),false);
+   onRadar();
+   return Response.json({_embedded:{events:[{id:'show-1',name:'Verified catalog fixture',url:'https://www.ticketmaster.com.br/event/show',dates:{start:{localDate:'2099-06-01',localTime:'20:00:00'}},_embedded:{venues:[{name:'Arena',city:{name:'São Paulo'},location:{latitude:'-23.56',longitude:'-46.63'}}]}}]}});
   }
   if(u.hostname==='accounts.spotify.com'){providerCalls++;return opts.body.get('code')==='accepted'?Response.json({access_token:'fake'}):new Response(null,{status:401});}
   if(u.hostname==='api.spotify.com')return Response.json({items:[{track:{id:'song',type:'track',artists:[{name:'Artist'}],name:'Sample'}}]});
@@ -40,7 +48,7 @@ async function fixture(t){
   return Response.json({...session,...result});
  });
  async function run(action,overrides={},options={}){
-  const headers={origin,cookie,...(['feedback','music'].includes(action)?{'content-type':'application/json'}:{}),...(action==='claim'?{authorization:'Bearer '+code}:{})};
+  const headers={origin,cookie,...(['feedback','music','radar'].includes(action)?{'content-type':'application/json'}:{}),...(action==='claim'?{authorization:'Bearer '+code}:{})};
   const res=await worker.fetch(new Request(origin+'/beta/age/'+action,{method:'POST',headers,...options}),{...env,...overrides});
   const set=res.headers.get('set-cookie');
   if(set){assert.match(set,/HttpOnly; Secure; SameSite=Strict/);cookie=set.split(';')[0]}
@@ -48,7 +56,7 @@ async function fixture(t){
   return res;
  }
  const status=async(...args)=>(await (await run(...args)).json()).status;
- return {run,status,result,db,created:()=>created,providerCalls:()=>providerCalls,beforeSql:fn=>{beforeSql=fn}};
+ return {run,status,result,db,created:()=>created,providerCalls:()=>providerCalls,radarCalls:()=>radarCalls,onRadar:fn=>{onRadar=fn},beforeSql:fn=>{beforeSql=fn}};
 }
 test('age verification requires explicit beta configuration, same origin and a single-use invite',async t=>{
  const {run,status,db}=await fixture(t);
@@ -226,4 +234,38 @@ test('internal diagnostic rejects a bare token and never contacts Turso without 
  assert.equal((await check(token)).status,401);
  assert.equal((await check('Bearer wrong')).status,401);
  assert.equal((await check('Bearer '+token)).status,503);
+});
+
+test('live beta radar requires 18+ session, opt-in feature and fixed city; rate limit is atomic',async t=>{
+ const {run,status,db,radarCalls}=await fixture(t);
+ const cfg={WAVIA_BETA_RADAR_ENABLED:'true',TICKETMASTER_API_KEY:'server-only-key'};
+ const body={body:JSON.stringify({city:'São Paulo'})};
+ assert.equal((await run('radar',cfg,body)).status,401);
+ await status('claim');
+ assert.equal((await run('radar',cfg,body)).status,403);
+ await status('start');assert.equal(await status('status'),'verified');
+ assert.equal((await run('radar',{},body)).status,503);
+ assert.equal((await run('radar',cfg,{body:JSON.stringify({city:'São Paulo',gps:[1,2]})})).status,400);
+ assert.equal((await run('radar',cfg,{body:JSON.stringify({city:'Invalid'})})).status,400);
+ assert.equal((await run('radar',cfg,{...body,headers:{origin:'https://untrusted.invalid'}})).status,403);
+ const responses=await Promise.all([run('radar',cfg,body),run('radar',cfg,body)]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,429]);
+ const data=await responses.find(r=>r.ok).json();
+ assert.equal(data.events[0].provider,'Ticketmaster');
+ assert.deepEqual(data.events[0].venuePosition,{lat:-23.56,lon:-46.63});
+ assert.equal(radarCalls(),1);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM beta_radar_quota').get().n,1);
+ assert.ok(!JSON.stringify(data).includes('server-only-key'));
+ assert.deepEqual(db.prepare('PRAGMA table_info(beta_radar_quota)').all().map(r=>r.name),['member_id','next_allowed_at']);
+ db.exec("UPDATE age_checks SET status='revoked'");
+ assert.equal((await run('radar',cfg,body)).status,403);
+});
+test('live beta radar discards a result when age is revoked during a supplier response',async t=>{
+ const {run,status,db,onRadar}=await fixture(t);
+ await status('claim');await status('start');await status('status');
+ onRadar(()=>db.exec("UPDATE age_checks SET status='revoked'"));
+ // Force a distinct cache key for the second fixture, without a credential reaching the browser.
+ const res=await run('radar',{WAVIA_BETA_RADAR_ENABLED:'true',TICKETMASTER_API_KEY:'server-only-key-race'}, {body:JSON.stringify({city:'São Paulo'})});
+ assert.equal(res.status,403);
+ assert.equal((await res.json()).events,undefined);
 });
