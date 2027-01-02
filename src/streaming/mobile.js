@@ -19,7 +19,9 @@ function eventList(events,city,query,favorites,genres,sort='recommended',referen
   if(cityKey&&key(e.city)!==cityKey)continue;
   // Keep local venue times separate from UTC timestamps without a known time zone.
   const start=/(?:Z|[+-]\d\d:\d\d)$/i.test(e.starts_at)?new Date(e.starts_at).toISOString():e.starts_at;
-  const id=JSON.stringify([key(e.title),key(e.city),key(e.venue),start,!!e.dateOnly]);
+  // Do not merge two venues if a supplier omitted the venue entirely.
+  const venue=key(e.venue);
+  const id=JSON.stringify([key(e.title),key(e.city),venue||[e.provider,e.id||e.source_url],start,!!e.dateOnly]);
   const prev=seen.get(id);
   const artists=uniqueLabels([...arr(prev?.artists),...arr(e.artists)]);
   const genres=uniqueLabels([...arr(prev?.genres),...arr(e.genres)]);

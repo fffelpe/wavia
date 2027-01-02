@@ -1,4 +1,5 @@
 import {music,returnPage} from './beta-music.js';
+import {radar} from './beta-radar.js';
 // No documents, birth date, webhook payload or client-provided decision.
 import { sha256, turso } from './beta-signup.js';
 
@@ -93,10 +94,10 @@ async function check(env,hash) {
 }
 
 // Only the authenticated member can submit a single editable evaluation.
-async function handlePayload(request,env,hash,forMusic=false) {
+async function handlePayload(request,env,hash,action) {
   if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')
     return reply('invalid_request',415);
-  const limit=forMusic?9216:4096;
+  const limit=action==='music'?9216:action==='radar'?256:4096;
   if(!request.body||Number(request.headers.get('content-length')||0)>limit)
     return reply('invalid_request',400);
   let payload;
@@ -116,7 +117,8 @@ async function handlePayload(request,env,hash,forMusic=false) {
     } finally {reader.releaseLock();}
     payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
   }catch{return reply('invalid_request',400);}
-  if(forMusic)return music(payload,env,hash,{query,verifiedMember,reply,approved});
+  if(action==='music')return music(payload,env,hash,{query,verifiedMember,reply,approved});
+  if(action==='radar')return radar(payload,env,hash,{query,verifiedMember,reply,approved});
   if(!payload||Array.isArray(payload)||typeof payload!=='object'||
     Object.keys(payload).some(k=>!['rating','comment'].includes(k))||
     !Number.isInteger(payload.rating)||payload.rating<1||payload.rating>5||
@@ -144,8 +146,8 @@ export async function handleAge(request,env) {
   if(action==='return' && request.method==='GET')
     return new Response(null,{status:303,headers:{...headers,location:host+'/'}});
   if(action==='music-return'&&request.method==='GET'&&env.WAVIA_WEB_MUSIC_ENABLED==='true')return returnPage();
-  if(!['claim','start','status','logout','feedback','music'].includes(action))return reply('not_found',404);
-  if(request.method!=='POST'||request.headers.get('origin')!==host||url.search||(!['feedback','music'].includes(action)&&request.body!==null))return deny();
+  if(!['claim','start','status','logout','feedback','music','radar'].includes(action))return reply('not_found',404);
+  if(request.method!=='POST'||request.headers.get('origin')!==host||url.search||(!['feedback','music','radar'].includes(action)&&request.body!==null))return deny();
   // Logout must remain possible during provider maintenance and beta shutdown.
   if(action==='logout'){
     const clear=setCookie('',0);
@@ -174,7 +176,7 @@ export async function handleAge(request,env) {
     const token=sessionToken(request);
     if(!secretPattern.test(token))return reply('invite',401);
     const hash=await sha256(token);
-    if(action==='feedback'||action==='music')return await handlePayload(request,env,hash,action==='music');
+    if(['feedback','music','radar'].includes(action))return await handlePayload(request,env,hash,action);
     return await (action==='start'?start(env,hash):check(env,hash));
   } catch { return unavailable(); }
 }

@@ -1,5 +1,5 @@
 // The map query contains a public city only. Never accept coordinates, CEP or free text.
-const {cities}=require('./model');
+const {cities}=require('./cities');
 function betaMapLinks(city,apiKey){
  if(!cities.includes(city))return null;
  const q='casas de shows e música ao vivo em '+city+', Brasil';

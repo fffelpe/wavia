@@ -463,3 +463,35 @@ test('web Radar trusts one configured site and rejects ambiguous or invalid loca
  assert.equal((await call(site,{...city,'x-radar-area':'-23.55,-46.63,5'},undefined,'POST')).statusCode,400);
  assert.equal((await call(site,{'x-radar-city':'%XX'},undefined,'POST')).statusCode,400);
 });
+test('catalog rejects malformed rows without losing valid ones; separates credential caches',async()=>{
+ let calls=0;
+ const request=async()=>{calls++;return Response.json({events:[{...concert,id:{bogus:true}},{...concert,time:1234},{...concert,artists:['Chic','CHIC','Unknown'],genres:['Jazz','undefined','Jazz']}]})};
+ const config={EVENTIM_FEED_URL:'https://catalog.invalid/quality',EVENTIM_FEED_TOKEN:'first'};
+ const a=await discover('São Paulo',null,config,request,clock);
+ assert.equal(a.events.length,1);
+ assert.deepEqual(a.events[0].artists,['Chic']);
+ assert.deepEqual(a.events[0].genres,['Jazz']);
+ await discover('São Paulo',null,config,request,clock);
+ assert.equal(calls,1);
+ await discover('São Paulo',null,{...config,EVENTIM_FEED_TOKEN:'second'},request,clock);
+ assert.equal(calls,2);
+});
+test('events with missing venues from different providers are not falsely merged',()=>{
+ const a={...event,venue:'',provider:'Eventim',id:'a'};
+ const b={...a,provider:'Ticketmaster',id:'b',source_url:'https://ticketmaster.com.br/'};
+ assert.equal(eventList([a,a,b],'','',[],[]).length,2);
+});
+test('gateway does not return a result after Radar access is revoked mid-fetch',async t=>{
+ const {handle}=require('../gateway/server.cjs');
+ let enabled=true;
+ const old=process.env.TICKETMASTER_API_KEY;process.env.TICKETMASTER_API_KEY='revocation-radar';
+ t.after(()=>{if(old===undefined)delete process.env.TICKETMASTER_API_KEY;else process.env.TICKETMASTER_API_KEY=old});
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).includes('/auth/v1/user'))return Response.json({id:'revocation-radar'});
+  if(String(url).includes('/rest/v1/rpc/wavia_access_status'))return Response.json({age_status:'verified',plan:'free',radar_enabled:enabled});
+  enabled=false;return Response.json({page:{totalElements:0}});
+ });
+ const res={setHeader(){},end(body){this.body=JSON.parse(body)}};
+ await handle({url:'/events',method:'POST',headers:{authorization:'Bearer fixture','x-radar-city':'Recife'}},res);
+ assert.equal(res.statusCode,403);assert.equal(res.body.events,undefined);
+});

@@ -13,3 +13,6 @@ WAVIA_BETA_SIGNUP_ENABLED = "false"
 WAVIA_BETA_AGE_ENABLED = "false"
 
 WAVIA_WEB_MUSIC_ENABLED = "false"
+
+# Enable only after Turso 006 and authorized ticket-provider credentials.
+WAVIA_BETA_RADAR_ENABLED = "false"

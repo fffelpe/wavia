@@ -11,7 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import {suggestedStyles,sessionTaste} from '../streaming/session-taste';
 import {identify} from '../streaming/import';
 import 'react-native-url-polyfill/auto';
-import {createElement as h, useEffect, useState, useRef, useCallback} from 'react';
+import {createElement as h, useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {useWindowDimensions, Animated, AppState, Image, Linking, Platform, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -492,9 +492,9 @@ function Radar({me,access}){
   finally{clearTimeout(timer);if(!signal.aborted)Busy(false)}
  }
  const show=link=>Linking.openURL(link).catch(()=>Msg('Não foi possível abrir o link.'));
- const filtered=eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort,reference);
- const pins=venuePins(filtered);
- const localPins=venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})),true);
+ const filtered=useMemo(()=>eventList(results,near?'':city.trim(),query,me.favorites,me.profile.genres||[],sort,reference),[results,near,city,query,me.favorites,me.profile.genres,sort,reference]);
+ const pins=useMemo(()=>venuePins(filtered),[filtered]);
+ const localPins=useMemo(()=>venuePins(venues.map(v=>({...v,title:v.name,venue:v.address})),true),[venues]);
  const fallback=kind==='venues'?venueSearchLink(category,near?place:city):null;
  return box({gap:14},label('Radar'),
  box(row,btn('Eventos',()=>{Kind('events');reset()},kind==='events',busy),btn('Locais musicais',()=>{Kind('venues');reset()},kind==='venues',busy)),
